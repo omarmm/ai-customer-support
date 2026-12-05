@@ -258,14 +258,12 @@ _GENERATION_METADATA_FIELDS = frozenset(
 )
 
 
-def _validate_collection_metadata(
-    collection: Any, request: VerifyGenerationRequest
-) -> None:
-    """Require the exact §11.2 identity metadata before verification succeeds.
+def _stored_embedding_config_id(collection: Any, generation_id: str) -> str:
+    """Validate the §11.2 metadata and return the trusted stored embedding identity.
 
     Qdrant returns collection metadata under ``config.metadata``. Nothing is
     inferred from collection names, point payloads, dimensions, or cached state;
-    every field must be present, well formed, and match the request.
+    every field must be present, well formed, and name ``generation_id``.
     """
 
     metadata = getattr(getattr(collection, "config", None), "metadata", None)
@@ -274,12 +272,12 @@ def _validate_collection_metadata(
     if set(metadata) != _GENERATION_METADATA_FIELDS:
         raise ValueError("generation collection metadata fields do not match V1")
 
-    generation_id = metadata.get("generation_id")
+    stored_generation_id = metadata.get("generation_id")
     embedding_config_id = metadata.get("embedding_config_id")
     schema_version = metadata.get("metadata_schema_version")
 
     for value, field in (
-        (generation_id, "generation_id"),
+        (stored_generation_id, "generation_id"),
         (embedding_config_id, "embedding_config_id"),
     ):
         if not isinstance(value, str) or GENERATION_ID_PATTERN.fullmatch(value) is None:
@@ -287,12 +285,44 @@ def _validate_collection_metadata(
 
     if schema_version != GENERATION_METADATA_SCHEMA_VERSION:
         raise ValueError("generation metadata schema version is unsupported")
-    if generation_id != request.generation_id:
+    if stored_generation_id != generation_id:
         raise ValueError("stored generation ID does not match the requested generation")
+    return embedding_config_id
+
+
+def _validate_collection_metadata(
+    collection: Any, request: VerifyGenerationRequest
+) -> None:
+    """Require the exact §11.2 identity metadata before verification succeeds."""
+
+    embedding_config_id = _stored_embedding_config_id(collection, request.generation_id)
     if embedding_config_id != request.embedding_config_id:
         raise ValueError(
             "stored embedding config ID does not match the expected identity"
         )
+
+
+def _generation_id_from_collection_name(collection_name: str) -> str:
+    """Derive the generation ID from a generation collection name, or fail closed."""
+
+    prefix = "knowledge_vectors_g_"
+    if not collection_name.startswith(prefix):
+        raise ValueError("active alias points outside the generation namespace")
+    candidate = collection_name[len(prefix):]
+    if GENERATION_ID_PATTERN.fullmatch(candidate) is None:
+        raise ValueError("active alias points to an invalid generation collection")
+    return candidate
+
+
+@dataclass(frozen=True)
+class _GenerationDescription:
+    """Collection-derived facts for one generation, independent of alias state."""
+
+    embedding_config_id: str
+    collection_name: str
+    point_count: int
+    vector_size: int
+    distance: str
 
 
 def _is_collection_not_found(exc: BaseException) -> bool:
@@ -692,12 +722,83 @@ class QdrantClientAdapter:
     def get_generation_info(
         self, request: GetGenerationInfoRequest
     ) -> GenerationInfo:
-        """Return actual collection metadata and active-alias membership."""
+        """Return validated collection identity, metadata and active-alias membership."""
 
         if not isinstance(request, GetGenerationInfoRequest):
             raise TypeError("request must be a GetGenerationInfoRequest")
 
-        collection_name = f"knowledge_vectors_g_{request.generation_id}"
+        description = self._describe_generation(request.generation_id)
+        try:
+            aliases_response = self._execute(lambda client: client.get_aliases())
+            alias_targets = self._alias_targets(aliases_response)
+        except Exception as exc:
+            if isinstance(exc, VectorStoreError):
+                raise
+            raise normalize_qdrant_error(exc) from exc
+
+        return GenerationInfo(
+            generation_id=request.generation_id,
+            embedding_config_id=description.embedding_config_id,
+            collection_name=description.collection_name,
+            point_count=description.point_count,
+            vector_size=description.vector_size,
+            distance=description.distance,
+            is_active=(
+                alias_targets.get(ACTIVE_GENERATION_ALIAS)
+                == description.collection_name
+            ),
+        )
+
+    def get_active_generation_info(self) -> GenerationInfo:
+        """Resolve the active alias once and return its validated snapshot.
+
+        The alias is read exactly once so the returned generation is the single
+        pinned snapshot for the caller. No alias or collection is mutated.
+        """
+
+        try:
+            aliases_response = self._execute(lambda client: client.get_aliases())
+        except Exception as exc:
+            if isinstance(exc, VectorStoreError):
+                raise
+            raise normalize_qdrant_error(exc) from exc
+
+        try:
+            alias_targets = self._alias_targets(aliases_response)
+        except ValueError as exc:
+            raise VectorGenerationBuildFailed(
+                "active generation alias state is malformed"
+            ) from exc
+
+        target = alias_targets.get(ACTIVE_GENERATION_ALIAS)
+        if target is None:
+            raise VectorGenerationNotFound("no active vector generation is assigned")
+        try:
+            generation_id = _generation_id_from_collection_name(target)
+        except ValueError as exc:
+            raise VectorGenerationBuildFailed(
+                "active generation alias target is invalid"
+            ) from exc
+
+        description = self._describe_generation(generation_id)
+        return GenerationInfo(
+            generation_id=generation_id,
+            embedding_config_id=description.embedding_config_id,
+            collection_name=description.collection_name,
+            point_count=description.point_count,
+            vector_size=description.vector_size,
+            distance=description.distance,
+            is_active=True,
+        )
+
+    def _describe_generation(self, generation_id: str) -> _GenerationDescription:
+        """Read one generation's collection, validated identity and exact count.
+
+        Shared by generation inspection and active resolution so both apply the
+        identical fail-closed metadata rules. Alias state is not read here.
+        """
+
+        collection_name = f"knowledge_vectors_g_{generation_id}"
         try:
             collection = self._execute(
                 lambda client: client.get_collection(collection_name=collection_name)
@@ -710,6 +811,13 @@ class QdrantClientAdapter:
             if isinstance(exc, VectorStoreError):
                 raise
             raise normalize_qdrant_error(exc) from exc
+
+        try:
+            embedding_config_id = _stored_embedding_config_id(collection, generation_id)
+        except ValueError as exc:
+            raise VectorGenerationBuildFailed(
+                "generation identity metadata is invalid"
+            ) from exc
 
         try:
             params = getattr(getattr(collection, "config", None), "params", None)
@@ -738,23 +846,18 @@ class QdrantClientAdapter:
                 or point_count < 0
             ):
                 raise ValueError("Qdrant returned an invalid exact point count")
-
-            aliases_response = self._execute(lambda client: client.get_aliases())
-            alias_targets = self._alias_targets(aliases_response)
-            is_active = alias_targets.get(ACTIVE_GENERATION_ALIAS) == collection_name
-
-            return GenerationInfo(
-                generation_id=request.generation_id,
-                collection_name=collection_name,
-                point_count=point_count,
-                vector_size=vector_size,
-                distance=distance,
-                is_active=is_active,
-            )
         except Exception as exc:
             if isinstance(exc, VectorStoreError):
                 raise
             raise normalize_qdrant_error(exc) from exc
+
+        return _GenerationDescription(
+            embedding_config_id=embedding_config_id,
+            collection_name=collection_name,
+            point_count=point_count,
+            vector_size=vector_size,
+            distance=distance,
+        )
 
     def delete_generation(
         self, request: DeleteGenerationRequest

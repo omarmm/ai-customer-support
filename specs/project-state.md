@@ -2514,3 +2514,26 @@ specification and acceptance criteria.
 - **Final verification commit:** this commit (HEAD of
   `feature/vs281-a-identity-contracts`; exact SHA available via
   `git rev-parse HEAD` and in the final verification report).
+
+
+## VS281-D — Explicit Implementation Authorization (2026-12-05)
+
+- **Task:** VS281-D — Validated generation information and active resolution.
+- **Specification:** VS-GI-001 §11.5–§11.6; task breakdown `specs/rag/knowledge-vector-storage-tasks.md` §8.5.
+- **Authorization:** The project owner explicitly authorized VS281-D only, in-session on 2026-12-05.
+- **Explicit exclusions:** No merge to master, no VS281-E, no search/Retrieval/endpoint work, no metadata repair, no alias or collection mutation.
+
+## VS281-D — Implementation Handoff (2026-12-05)
+
+- **Base:** `feature/vs281-a-identity-contracts` at VS281-C task-verified head `e8ac457`.
+- **Scope delivered** (`src/app/rag/vector_storage/qdrant_adapter.py`, `tests/rag/vector_storage/test_generation_management.py`):
+  - Metadata validation is factored into `_stored_embedding_config_id`, shared by verification (behavior unchanged) and inspection.
+  - `get_generation_info` validates the full §11.2 metadata before returning and sources `embedding_config_id` only from it. Invalid identity raises `VECTOR_GENERATION_BUILD_FAILED`.
+  - New `get_active_generation_info()` reads `knowledge_vectors_active` once. An absent alias or missing target maps to `VECTOR_GENERATION_NOT_FOUND`. Malformed alias state or target name maps to `VECTOR_GENERATION_BUILD_FAILED`. It returns the validated snapshot with `is_active=True` and performs no mutation.
+  - Shared `_describe_generation` keeps alias-independent reads in one place so both operations apply identical fail-closed rules.
+  - Test fixture collections now carry valid §11.2 metadata. The earlier `config=None` inspection test now expects `VECTOR_GENERATION_BUILD_FAILED` per §11.5, a deliberate change to the expected error class for that case. New tests cover valid, zero-point, invalid/malformed metadata, absent alias, missing target, malformed target, single alias read, and no mutation.
+- **Focused results (offline venv, Python 3.13, `tests/rag/vector_storage/`):** 255 passed, 1 skipped (opt-in Qdrant integration test).
+- **Full regression (offline venv, `tests` excluding `tests/domain`):** 1097 passed, 9 skipped, 1 failed. The failure is `tests/llm/test_ollama_integration.py::test_ollama_real_integration`, which needs a live Ollama endpoint this environment lacks. It is environmental and not a VS281 downstream dependency.
+- **Not run in this environment:** `tests/domain` (requires PostgreSQL), Docker Compose, and Qdrant integration. Docker was not reachable.
+- **`git diff --check`:** clean.
+- **Status:** implementation handoff prepared; owner verification pending. VS281-D is NOT claimed task-verified. VS281-E remains unauthorized. No merge or PR was performed.
