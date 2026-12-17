@@ -2545,3 +2545,26 @@ specification and acceptance criteria.
 - **Offline results:** `tests` excluding `tests/domain`: 1097 passed, 14 skipped, 1 failed (`test_ollama_real_integration`, needs live Ollama). `git diff --check` clean.
 - **NOT RUN here:** the 5 new Qdrant integration tests (the sandbox could not start the pinned Qdrant v1.20.0 server; Docker unavailable), `tests/domain` (needs PostgreSQL), live Ollama test. **VS281-E is not closed** until the owner runs these.
 - **Owner run:** `docker compose up -d qdrant` then `RUN_QDRANT_INTEGRATION=1 QDRANT_URL=http://localhost:6333 pytest tests/rag/vector_storage/ && pytest tests`.
+
+## Owner blanket authorization and cumulative implementation record (2026-12-17)
+
+- **Authorization:** The owner instructed in-session on 2026-12-17: complete the whole project in one pass, add a Claude API provider, and verify once at the end. This is recorded as an explicit owner waiver of the per-task stop-and-authorize gate (§8.8 / §6) for the work below, and of the "no Retrieval before the VS281 merge" ordering, **on one cumulative branch only**. It does NOT waive: owner-run verification, owner approval of the PR, or any merge to master. Nothing below is task-verified until the owner runs the full verification.
+- **Branch:** `feature/vs281-a-identity-contracts` (cumulative). One commit per task.
+
+### Claude API provider (owner-requested addition)
+- `src/app/llm/providers/claude.py` (Messages API, `x-api-key`, `anthropic-version: 2023-06-01`), `factory.py` (`build_llm_provider`, fail-closed on unknown names), settings `anthropic_api_key`, `anthropic_base_url`, `claude_max_tokens`. 155 LLM tests pass offline. **Never run against the live API** (no key in the sandbox). Claude pricing is not configured; set `LLM_PRICING` to enable cost tracking.
+
+### T282 — Retrieval capacity sizing (recorded under the blanket authorization; review recommended)
+- Topology observed: one `uvicorn` process per container (`Dockerfile` CMD, no `--workers`), so effective deployment capacity = replicas × per-process values.
+- Chosen per-process values: `RETRIEVAL_MAX_CONCURRENCY=4` (bounds 1–32), `RETRIEVAL_QUEUE_CAPACITY=16` (bounds 0–128), `RETRIEVAL_MAX_QUERY_LENGTH=2000`. Rationale: query embedding goes to one local Ollama model and the search is a single indexed Qdrant call; 4 in flight keeps per-request latency inside the approved 5s/3s/10s budgets with a bounded backlog of 16. **These were not load-measured**; they are conservative defaults pending measurement.
+
+### T283–T287 — Retrieval implementation
+- T283/T285/T286: `src/app/rag/retrieval/` (contracts, error taxonomy R-16, `RetrievalService`, deadline 10s/5s/3s, bounded admission, metadata-only event R-17). Flow follows §18.3: one active-generation snapshot, identity check before search, pinned-generation search, all-or-nothing candidate validation.
+- T284: typed `VectorStore.search` + `QdrantClientAdapter.search` (`query_points`, server-side `MatchAny` filters, qdrant-client 1.20.0). The two guard tests that asserted the reserved `search` placeholder were updated to reflect T284.
+- T287: `RetrievalService` built once in `lifespan` (`app.state.retrieval_service`), no endpoint, no startup I/O.
+- Known simplifications: `retry_count` reports only query-embedding retries (storage retries are not surfaced by the store contract); generation resolution and search share one `vector_search_duration_ms`; a stage timeout before the overall deadline carries `TimeoutError` as the cause (no upstream-normalized error exists in that case); the sync store runs in `asyncio.to_thread`, so a timed-out search thread is abandoned, not killed, and is bounded by the Qdrant client's own timeout.
+- **Offline results:** `tests` excluding `tests/domain`: 1191 passed, 14 skipped, 1 failed (`test_ollama_real_integration`, needs live Ollama). `git diff --check` clean.
+
+### NOT done / NOT run
+- T288 (live Ollama + Qdrant retrieval conformance), VS281-E Qdrant integration tests, `tests/domain` (PostgreSQL): not runnable in this sandbox. Owner must run them.
+- Remaining roadmap with **no approved specification**: Phase 4 context construction / source attribution / evaluation / RAG failure handling, Phase 5 Tools, Phase 6 Agent, Phase 7 workflow. Per `specs/mission.md` these are spec-driven; they were not started.

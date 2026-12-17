@@ -41,6 +41,12 @@ class Settings(BaseSettings):
     embedding_retry_max_delay: float = Field(default=8.0, ge=0)
     embedding_retry_jitter: float = Field(default=0.0, ge=0)
 
+    # Retrieval V1 (R-10, R-20, T282). Concurrency and queue are PER PROCESS;
+    # deployment-wide capacity is workers x these values.
+    retrieval_max_query_length: int = Field(default=2000, gt=0)
+    retrieval_max_concurrency: int = Field(default=4, ge=1, le=32)
+    retrieval_queue_capacity: int = Field(default=16, ge=0, le=128)
+
     model_config = SettingsConfigDict(
         case_sensitive=False,
     )
