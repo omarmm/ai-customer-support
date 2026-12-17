@@ -2537,3 +2537,11 @@ specification and acceptance criteria.
 - **Not run in this environment:** `tests/domain` (requires PostgreSQL), Docker Compose, and Qdrant integration. Docker was not reachable.
 - **`git diff --check`:** clean.
 - **Status:** implementation handoff prepared; owner verification pending. VS281-D is NOT claimed task-verified. VS281-E remains unauthorized. No merge or PR was performed.
+
+## VS281-E — Owner authorization and implementation handoff (2026-12-17)
+
+- **Authorization:** The owner instructed in-session on 2026-12-17 to complete the remaining work in one pass and verify once. Treated as authorization for VS281-E only; Retrieval (T282–T288) stays blocked until the cumulative PR is merged by the owner (§8.8).
+- **Delivered:** `tests/rag/vector_storage/test_qdrant_identity_integration.py` (opt-in, `RUN_QDRANT_INTEGRATION=1`): exact metadata readable from Qdrant; verification and `GenerationInfo` expose the same identity; active resolution returns the pinned generation; zero-point generation; mismatched identity fails closed with the alias unchanged; legacy collection without metadata fails closed and is not modified; absent alias/generation map to NOT_FOUND. Tests skip rather than touch a pre-existing active alias.
+- **Offline results:** `tests` excluding `tests/domain`: 1097 passed, 14 skipped, 1 failed (`test_ollama_real_integration`, needs live Ollama). `git diff --check` clean.
+- **NOT RUN here:** the 5 new Qdrant integration tests (the sandbox could not start the pinned Qdrant v1.20.0 server; Docker unavailable), `tests/domain` (needs PostgreSQL), live Ollama test. **VS281-E is not closed** until the owner runs these.
+- **Owner run:** `docker compose up -d qdrant` then `RUN_QDRANT_INTEGRATION=1 QDRANT_URL=http://localhost:6333 pytest tests/rag/vector_storage/ && pytest tests`.
