@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     llm_retry_max_delay: float = 8.0
     llm_retry_jitter: float = 0.0
 
+    anthropic_api_key: str | None = Field(default=None, min_length=1)
+    anthropic_base_url: str | None = Field(default=None, min_length=1)
+    claude_max_tokens: int = Field(default=4096, gt=0)
+
     llm_pricing: str = ""
     llm_pricing_currency: str = "USD"
 
