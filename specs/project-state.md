@@ -2568,3 +2568,8 @@ specification and acceptance criteria.
 ### NOT done / NOT run
 - T288 (live Ollama + Qdrant retrieval conformance), VS281-E Qdrant integration tests, `tests/domain` (PostgreSQL): not runnable in this sandbox. Owner must run them.
 - Remaining roadmap with **no approved specification**: Phase 4 context construction / source attribution / evaluation / RAG failure handling, Phase 5 Tools, Phase 6 Agent, Phase 7 workflow. Per `specs/mission.md` these are spec-driven; they were not started.
+
+## Draft SDDs for remaining phases (2026-12-17)
+- Drafted, **not approved, no implementation authorized**: `specs/rag/knowledge-context-and-attribution.md`, `specs/rag/retrieval-evaluation.md`, `specs/tools/tools.md`, `specs/agent/agent.md`, `specs/workflow/support-workflow.md`.
+- Key finding: `RefundService.request_refund(order_id, amount)` performs no ownership check and the project has no end-customer authentication model. The Tools SDD makes a backend-supplied `CallerContext` plus ownership verification mandatory, and flags authentication as a blocking decision (Tools D1).
+- Each draft ends with a "Decisions needed" list with recommended defaults for owner approval.
