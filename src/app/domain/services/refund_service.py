@@ -87,7 +87,9 @@ class RefundService:
                 "Refund amount must be greater than zero."
             )
 
-    def _validate_refund_window(self, order: Order) -> None:
+    def is_within_refund_window(self, order: Order) -> bool:
+        """Read-only form of the refund-window rule (single source of truth)."""
+
         now = datetime.now(timezone.utc)
 
         order_created_at = order.created_at
@@ -101,7 +103,10 @@ class RefundService:
             days=self.refund_window_days
         )
 
-        if now > deadline:
+        return now <= deadline
+
+    def _validate_refund_window(self, order: Order) -> None:
+        if not self.is_within_refund_window(order):
             raise RefundWindowExpiredError(
                 f"Order {order.id} is outside the "
                 f"{self.refund_window_days}-day refund window."
