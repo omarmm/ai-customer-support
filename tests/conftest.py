@@ -14,7 +14,7 @@ from app.infrastructure.database.base import Base
 
 @pytest.fixture
 def session_factory():
-    """In-memory SQLite. NOTE: SELECT ... FOR UPDATE is a no-op here, so the
+    """In-memory SQLite with production session settings (expire_on_commit on). NOTE: SELECT ... FOR UPDATE is a no-op here, so the
     PostgreSQL concurrency rule (R6) is covered by the existing domain tests."""
 
     engine = create_engine(
@@ -23,7 +23,7 @@ def session_factory():
         poolclass=StaticPool,
     )
     Base.metadata.create_all(engine)
-    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    factory = sessionmaker(bind=engine, autoflush=False)
     with factory() as session:
         session.add_all(
             [

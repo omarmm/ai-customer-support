@@ -2573,3 +2573,18 @@ specification and acceptance criteria.
 - Drafted, **not approved, no implementation authorized**: `specs/rag/knowledge-context-and-attribution.md`, `specs/rag/retrieval-evaluation.md`, `specs/tools/tools.md`, `specs/agent/agent.md`, `specs/workflow/support-workflow.md`.
 - Key finding: `RefundService.request_refund(order_id, amount)` performs no ownership check and the project has no end-customer authentication model. The Tools SDD makes a backend-supplied `CallerContext` plus ownership verification mandatory, and flags authentication as a blocking decision (Tools D1).
 - Each draft ends with a "Decisions needed" list with recommended defaults for owner approval.
+
+## 2026-12-17 - Owner approval of draft SDDs and implementation handoff (branch `feature/vs281-a-identity-contracts`)
+
+- Owner approved the five draft SDDs (context/attribution, retrieval-evaluation, tools, agent, workflow) with all recommended defaults. Statuses set to approved; implemented as below.
+- Implemented: Context builder (`rag/context`), Tools (`tools/`), Agent (`agent/`), Support workflow (`workflow/`, migration `a1b2c3d4e5f6`), API (`POST /v1/support/messages`, HMAC bearer auth), retrieval evaluation runner (`python -m app.rag.evaluation.retrieval`), Claude provider.
+- Simplifications and deviations:
+  - Auth is minimal HMAC dev-grade, not a production IdP (Tools D1). `POST /v1/dev/token` and `GET /demo` exist only when `APP_ENV=local`.
+  - Idempotency is at message level (unique customer/conversation/message id) plus single-use hashed confirmation tokens; no per-tool idempotency-key table. Replay of a proposal omits the token.
+  - The agent's unsupported-outcome-claim guard is a regex heuristic tuned to English phrasing.
+  - Retrieval limits (concurrency 4, queue 16) are not load-measured; `retry_count` counts embedding retries only.
+  - Agent live/scenario evaluation suite is not built. No labeled retrieval evaluation set exists yet (only a 2-line sample).
+- Bugs found by tests/smoke: refund tool lost writes without an explicit commit; agent double-neutralized context delimiters; workflow `_claim` returned an expired ORM row (DetachedInstanceError under production session settings). All fixed with regression coverage; the shared test session factory now uses production `expire_on_commit` semantics.
+- Verified here: full regression excluding `tests/domain` passes except the live-Ollama test; real-app smoke on SQLite with scripted LLM (token, list orders, refund proposal, confirm, refund row `requested`, `/demo` 200, no-auth 401).
+- NOT run here (owner must run): Qdrant integration tests, `tests/domain` on PostgreSQL, migration on PostgreSQL, live Ollama/Claude, docker compose, T288 live conformance. Owner verification is not waived. No merge to `master` without owner approval.
+- Run guide: `docs/run-and-verify.md`.

@@ -1,6 +1,6 @@
 # AI Support Workflow — SDD
 
-**Status: DRAFT — awaiting owner approval. No implementation is authorized.**
+**Status: APPROVED by the project owner on 2026-12-17 with all recommended defaults; implemented on the cumulative branch (see `specs/project-state.md` for deviations and verification status).**
 **Depends on:** Agent, Tools, Context SDDs.
 
 ## 1. Purpose

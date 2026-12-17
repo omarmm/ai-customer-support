@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Customer Support — local demo</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 720px; margin: 24px auto; padding: 0 16px; color: #1c1c1c; }
+  h1 { font-size: 20px; } .banner { background: #fff4d6; border: 1px solid #e6c766; padding: 8px 12px; border-radius: 6px; font-size: 13px; }
+  #log { border: 1px solid #ddd; border-radius: 8px; padding: 12px; min-height: 280px; max-height: 55vh; overflow-y: auto; margin: 12px 0; background: #fafafa; }
+  .msg { margin: 8px 0; padding: 8px 12px; border-radius: 8px; white-space: pre-wrap; max-width: 85%; }
+  .me { background: #dbeafe; margin-left: auto; } .bot { background: #fff; border: 1px solid #e5e5e5; }
+  .meta { font-size: 12px; color: #666; margin-top: 4px; }
+  .confirm { margin-top: 8px; display: flex; gap: 8px; }
+  button { padding: 6px 14px; border-radius: 6px; border: 1px solid #888; background: #fff; cursor: pointer; }
+  button.primary { background: #0b5fff; color: #fff; border-color: #0b5fff; }
+  form { display: flex; gap: 8px; } input[type=text], input[type=email] { flex: 1; padding: 8px; border: 1px solid #bbb; border-radius: 6px; }
+  #login { display: flex; gap: 8px; margin: 12px 0; }
+</style>
+</head>
+<body>
+<h1>AI Customer Support — local demo</h1>
+<div class="banner">Local development only. Sign in by email (no password) with a seeded customer, then chat. Refunds always ask you to confirm first.</div>
+<div id="login"><input id="email" type="email" placeholder="customer email, e.g. alice@example.com" value="alice@example.com"><button class="primary" id="signin">Sign in</button></div>
+<div id="who" class="meta"></div>
+<div id="log" aria-live="polite"></div>
+<form id="form"><input id="text" type="text" placeholder="e.g. I'd like a refund of 20 on order 1" autocomplete="off" disabled><button class="primary" id="send" disabled>Send</button></form>
+<script>
+const $ = (id) => document.getElementById(id);
+let token = null, conversation = "demo-" + Math.random().toString(36).slice(2, 10);
+const mid = () => "m-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+function add(kind, text, meta) {
+  const div = document.createElement("div");
+  div.className = "msg " + kind;
+  div.textContent = text;
+  if (meta) { const m = document.createElement("div"); m.className = "meta"; m.textContent = meta; div.appendChild(m); }
+  $("log").appendChild(div); $("log").scrollTop = $("log").scrollHeight;
+  return div;
+}
+
+async function post(body) {
+  const res = await fetch("/v1/support/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+    body: JSON.stringify({ conversation_id: conversation, message_id: mid(), ...body }),
+  });
+  if (!res.ok) { add("bot", "Error " + res.status + ": " + ((await res.json().catch(() => ({}))).detail || "request failed")); return null; }
+  return res.json();
+}
+
+function render(reply) {
+  const cites = (reply.citations || []).map(c => c.tag + " " + c.source_path).join(", ");
+  const meta = [cites && "Sources: " + cites, reply.needs_human && "A human will follow up", reply.reason_code && reply.reason_code !== "CONFIRMATION_REQUIRED" && ("code: " + reply.reason_code)].filter(Boolean).join(" · ");
+  const div = add("bot", reply.text, meta);
+  const p = reply.pending_confirmation;
+  if (p && p.token) {
+    const row = document.createElement("div"); row.className = "confirm";
+    const yes = document.createElement("button"); yes.className = "primary"; yes.textContent = "Confirm refund of " + p.amount;
+    const no = document.createElement("button"); no.textContent = "Cancel";
+    yes.onclick = async () => { row.remove(); const r = await post({ text: "", confirmation_token: p.token }); if (r) render(r); };
+    no.onclick = () => { row.remove(); add("bot", "Okay, I won't submit that refund."); };
+    row.append(yes, no); div.appendChild(row);
+  }
+}
+
+$("signin").onclick = async () => {
+  const res = await fetch("/v1/dev/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: $("email").value }) });
+  if (!res.ok) { $("who").textContent = "Sign-in failed (" + res.status + "). Did you run the seed command?"; return; }
+  const data = await res.json(); token = data.token;
+  $("who").textContent = "Signed in as " + data.name + " (customer #" + data.customer_id + ")";
+  $("text").disabled = false; $("send").disabled = false; $("text").focus();
+};
+
+$("form").onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $("text").value.trim(); if (!text) return;
+  $("text").value = ""; add("me", text);
+  $("send").disabled = true;
+  try { const r = await post({ text }); if (r) render(r); } finally { $("send").disabled = false; }
+};
+</script>
+</body>
+</html>

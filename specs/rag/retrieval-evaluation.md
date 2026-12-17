@@ -1,6 +1,6 @@
 # Retrieval Evaluation — SDD
 
-**Status: DRAFT — awaiting owner approval. No implementation is authorized.**
+**Status: APPROVED by the project owner on 2026-12-17 with all recommended defaults; implemented on the cumulative branch (see `specs/project-state.md` for deviations and verification status).**
 **Depends on:** Retrieval V1 (approved R-4/R-7: thresholds and reranking only after evidence).
 
 ## 1. Purpose

@@ -262,7 +262,7 @@ class SupportWorkflow:
         )
 
     # ---- confirmation gate ----------------------------------------------
-    def _claim(self, message: InboundMessage) -> PendingAction | None:
+    def _claim(self, message: InboundMessage) -> tuple[str, str] | None:
         """Atomically consume a valid token bound to this caller and conversation."""
 
         now = self.now()
@@ -281,16 +281,15 @@ class SupportWorkflow:
                 or row.args_hash != _hash(row.tool_name + row.args_json)
             ):
                 return None
+            # Read before commit: sessions expire attributes on commit.
+            tool_name, args_json = row.tool_name, row.args_json
             claimed = session.execute(
                 update(PendingAction)
                 .where(PendingAction.id == row.id, PendingAction.used_at.is_(None))
                 .values(used_at=now)
             ).rowcount
             session.commit()
-            if claimed != 1:
-                return None
-            session.expunge(row)
-            return row
+            return (tool_name, args_json) if claimed == 1 else None
 
     async def _confirm(self, message: InboundMessage) -> SupportReply:
         cid = message.caller.correlation_id
@@ -301,7 +300,7 @@ class SupportWorkflow:
             )
 
         result = await self.registry.execute(
-            action.tool_name, json.loads(action.args_json), message.caller, allow_write=True
+            action[0], json.loads(action[1]), message.caller, allow_write=True
         )
         if result.ok:
             data = result.data

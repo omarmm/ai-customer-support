@@ -45,14 +45,14 @@ The backend remains the final authority for all business-critical decisions.
 - Semantic retrieval (SDD and dependency-ordered task breakdown approved; implementation blocked by Embeddings and Vector Storage amendments)
 - Embeddings query-operation amendment (T279 approved; T280 verified and closed)
 - Metadata filtering (included in the approved Retrieval V1 contract)
-- Context construction (SDD drafted: `specs/rag/knowledge-context-and-attribution.md`, awaiting approval)
+- Context construction (SDD drafted: `specs/rag/knowledge-context-and-attribution.md`, approved 2026-12-17; implemented, pending owner verification)
 - Source attribution (same SDD)
-- Retrieval evaluation (SDD drafted: `specs/rag/retrieval-evaluation.md`, awaiting approval)
+- Retrieval evaluation (SDD drafted: `specs/rag/retrieval-evaluation.md`, approved 2026-12-17; implemented, pending owner verification)
 - RAG failure handling (same context SDD)
 
 ## Phase 5 — Tools
 
-(SDD drafted: `specs/tools/tools.md`, awaiting approval)
+(SDD drafted: `specs/tools/tools.md`, approved 2026-12-17; implemented, pending owner verification)
 
 - Tool interface
 - Order lookup tool
@@ -65,7 +65,7 @@ The backend remains the final authority for all business-critical decisions.
 
 ## Phase 6 — Agent
 
-(SDD drafted: `specs/agent/agent.md`, awaiting approval)
+(SDD drafted: `specs/agent/agent.md`, approved 2026-12-17; implemented, pending owner verification)
 
 - Agent state
 - Agent loop
@@ -80,7 +80,7 @@ The agent must operate within the capabilities and constraints defined by the sp
 
 ## Phase 7 — AI Support Workflow
 
-(SDD drafted: `specs/workflow/support-workflow.md`, awaiting approval)
+(SDD drafted: `specs/workflow/support-workflow.md`, approved 2026-12-17; implemented, pending owner verification)
 
 Combine:
 
