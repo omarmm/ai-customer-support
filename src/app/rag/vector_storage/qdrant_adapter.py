@@ -38,6 +38,9 @@ from app.rag.vector_storage.contracts import (
     GenerationInfo,
     GetGenerationInfoRequest,
     GenerationVerificationResult,
+    SearchCandidate,
+    SearchPointsRequest,
+    SearchPointsResult,
     UpsertPointsRequest,
     UpsertPointsResult,
     VerifyGenerationRequest,
@@ -857,6 +860,69 @@ class QdrantClientAdapter:
             point_count=point_count,
             vector_size=vector_size,
             distance=distance,
+        )
+
+    def search(self, request: SearchPointsRequest) -> SearchPointsResult:
+        """Dense Cosine search of one pinned generation; mutates nothing.
+
+        Filters are applied server-side. Qdrant's returned order (descending
+        score) is preserved with no secondary sort, and any malformed stored
+        payload or score fails the whole operation with no partial result.
+        """
+
+        if not isinstance(request, SearchPointsRequest):
+            raise TypeError("request must be a SearchPointsRequest")
+
+        collection_name = f"knowledge_vectors_g_{request.generation_id}"
+        query_filter = None
+        if request.filters:
+            query_filter = models.Filter(
+                must=[
+                    models.FieldCondition(
+                        key=field,
+                        match=models.MatchAny(any=list(values)),
+                    )
+                    for field, values in request.filters.items()
+                ]
+            )
+
+        try:
+            response = self._execute(
+                lambda client: client.query_points(
+                    collection_name=collection_name,
+                    query=list(request.vector),
+                    query_filter=query_filter,
+                    limit=request.limit,
+                    with_payload=True,
+                    with_vectors=False,
+                )
+            )
+        except Exception as exc:
+            if _is_collection_not_found(exc):
+                raise VectorGenerationNotFound("vector generation does not exist") from exc
+            if isinstance(exc, VectorStoreError):
+                raise
+            raise normalize_qdrant_error(exc) from exc
+
+        points = getattr(response, "points", None)
+        if not isinstance(points, (list, tuple)) or len(points) > request.limit:
+            raise VectorStoreInvalidData("Qdrant returned an invalid search response")
+
+        try:
+            candidates = tuple(
+                SearchCandidate(
+                    payload=dict(point.payload),
+                    score=point.score,
+                )
+                for point in points
+            )
+        except (TypeError, ValueError, AttributeError) as exc:
+            raise VectorStoreInvalidData(
+                "Qdrant returned a malformed search candidate", cause=exc
+            ) from exc
+
+        return SearchPointsResult(
+            generation_id=request.generation_id, candidates=candidates
         )
 
     def delete_generation(
