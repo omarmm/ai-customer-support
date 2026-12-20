@@ -2588,3 +2588,18 @@ specification and acceptance criteria.
 - Verified here: full regression excluding `tests/domain` passes except the live-Ollama test; real-app smoke on SQLite with scripted LLM (token, list orders, refund proposal, confirm, refund row `requested`, `/demo` 200, no-auth 401).
 - NOT run here (owner must run): Qdrant integration tests, `tests/domain` on PostgreSQL, migration on PostgreSQL, live Ollama/Claude, docker compose, T288 live conformance. Owner verification is not waived. No merge to `master` without owner approval.
 - Run guide: `docs/run-and-verify.md`.
+
+## ACTIVE HANDOFF — Cumulative support-assistant implementation (2026-12-20)
+
+- **Task ID:** SUPPORT-V1 — cumulative: VS281-D/E, Claude provider, T282–T287 Retrieval, Context/Attribution, Tools, Agent, Support Workflow, Support API, Retrieval Evaluation runner.
+- **Approved specification reference:** `specs/rag/knowledge-vector-storage.md` (VS-GI-001), `specs/rag/knowledge-context-and-attribution.md`, `specs/rag/retrieval-evaluation.md`, `specs/tools/tools.md`, `specs/agent/agent.md`, `specs/workflow/support-workflow.md` (all owner-approved with recommended defaults on 2026-12-17).
+- **Base ref / SHA:** `082be660e3267eb2243343614d3c27e32c84ef79` (`origin/master`).
+- **Implementation branch:** `feature/vs281-a-identity-contracts`.
+- **Prepared implementation commit:** `3f1dce952588725287c4b2338932042b45e03a83`.
+- **Handoff status:** Prepared only. Local `verify-task` verification is PENDING and must be run by the owner. Nothing merged.
+- **Verification to run:**
+  1. `RUN_QDRANT_INTEGRATION=1 QDRANT_URL=http://localhost:6333 pytest tests/rag/vector_storage/`
+  2. Full regression: `pytest tests` (needs PostgreSQL and Ollama for `tests/domain` and the Ollama integration test).
+  3. `alembic upgrade head` on PostgreSQL (migration `a1b2c3d4e5f6`), then downgrade/upgrade.
+  4. `docker compose config` and `docker compose up -d`, health check, `python -m app.devtools.seed` (APP_ENV=local), manual refund flow at `/demo` per `docs/run-and-verify.md`.
+- **Known unrun items:** see the 2026-12-17 handoff entry above.
