@@ -167,6 +167,14 @@ scripts/dev-up.sh          # fills .env, starts Docker, migrates, seeds, indexes
 
 The demo page and terminal chat (`python -m app.devtools.chat`) can switch between local Qwen and Claude at runtime. Claude needs an `ANTHROPIC_API_KEY` in `.env`. See [`docs/run-and-verify.md`](docs/run-and-verify.md).
 
+## Demo
+
+![Demo: list orders, request a refund, confirm it, then ask about another customer's order](docs/images/demo.gif)
+
+*Local `qwen3:8b` (`qwen-fast`): the model proposes a refund, the customer confirms it, and another customer's order is reported as not found. Waiting times are shortened.*
+
+Screenshots: [signed in](docs/images/demo-1-signin.png) · [refund proposal](docs/images/demo-2-proposal.png) · [refund confirmed](docs/images/demo-3-confirmed.png) · [another customer's order](docs/images/demo-4-other-customer.png)
+
 ## Getting Started
 
 ### Prerequisites
