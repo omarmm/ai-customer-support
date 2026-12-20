@@ -2612,3 +2612,9 @@ specification and acceptance criteria.
 ## 2026-12-20 - Workflow commands
 
 - Added `/finish-handoff` (records a complete active handoff) and `/smoke` (local end-to-end refund smoke test) as OpenCode commands and skills. `verify-task` now accepts a cumulative handoff only when the handoff states owner approval and lists every task ID, and requires being run from a checkout of the handoff branch.
+## 2026-12-20 - Post-merge completion (branch `feature/finish-support-v1`)
+
+- SUPPORT-V1 merged to `master` via PR #15 (owner-verified).
+- Added after merge: `python -m app.rag.indexing` (ingest, chunk, embed, build, verify, activate; reuses an existing generation; refuses partial corpora), a sample policy corpus in `knowledge/`, `evaluation/retrieval/starter.jsonl` (17 answerable + 4 unanswerable; written together with the sample corpus, so not independent ground truth), and `python -m app.agent.evaluation` (8 scenarios: write gate, foreign-order lookup/refund, window, injection, grounding; report-only, requires APP_ENV=local). Dockerfile now copies `knowledge/`.
+- Tests: indexing 7, agent evaluation 4 (an obedient fake model passes every scenario, showing backend enforcement rather than model behaviour). Live runs against Qdrant/Ollama/Claude NOT executed here; owner must run.
+- Remaining gaps: no real labeled retrieval set; auth is dev-grade; no Claude live run; capacity values not load-measured.
