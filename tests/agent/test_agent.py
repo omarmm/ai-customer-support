@@ -347,3 +347,14 @@ def test_claim_guard_leaves_honest_messages_alone(message):
     from app.agent.agent import _REFUND_CLAIM
 
     assert not _REFUND_CLAIM.search(message)
+
+
+@pytest.mark.asyncio
+async def test_prompt_tells_model_not_to_guess_refusal_reason(session_factory):
+    agent, provider = make(session_factory, [final("Hello!")])
+
+    await agent.run(ALICE, [], "hi")
+
+    prompt = provider.requests[0].system_prompt
+    assert "refundable_remaining is 0" in prompt
+    assert "within_refund_window is false" in prompt
