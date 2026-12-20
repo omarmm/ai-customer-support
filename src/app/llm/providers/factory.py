@@ -10,7 +10,7 @@ def build_llm_provider(settings: Settings) -> LLMProvider:
     name = settings.llm_provider.strip().lower()
 
     if name == "ollama":
-        return OllamaProvider(base_url=settings.ollama_url)
+        return OllamaProvider(base_url=settings.ollama_url, think=settings.ollama_think)
 
     if name == "claude":
         return ClaudeProvider(

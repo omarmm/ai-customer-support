@@ -325,3 +325,25 @@ async def test_llm_failure_logs_error_class_only(session_factory, caplog):
 
     assert "LLMTimeoutError" in caplog.text
     assert "secret detail" not in caplog.text and "private customer text" not in caplog.text
+
+
+@pytest.mark.parametrize("message", [
+    "The refund amount of $45.50 was processed.",
+    "Your refund of 45.50 for order 588 has been credited to your account.",
+    "A refund of $1,200.00 is approved.",
+])
+def test_claim_guard_catches_decimal_amounts(message):
+    from app.agent.agent import _REFUND_CLAIM
+
+    assert _REFUND_CLAIM.search(message)
+
+
+@pytest.mark.parametrize("message", [
+    "I can request a refund of 45.50 for order 588. Please confirm.",
+    "Refunds are allowed within 30 days of the order.",
+    "Your order has been delivered.",
+])
+def test_claim_guard_leaves_honest_messages_alone(message):
+    from app.agent.agent import _REFUND_CLAIM
+
+    assert not _REFUND_CLAIM.search(message)

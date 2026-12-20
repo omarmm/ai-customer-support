@@ -2640,3 +2640,11 @@ specification and acceptance criteria.
 - **Observed, not fixed:** the claim guard stops at the `.` in an amount, so "The refund amount of $45.50 was processed" passed it (seen when tracing PR #18's code).
 - **Owner decisions needed:** (1) how tools report a refund that is only `requested` (`specs/tools/tools.md` section 4); (2) model thinking/latency versus the 30s budget (LLM Service spec / agent D1). Neither was implemented.
 - Not run: live Claude API. Nothing merged.
+
+## 2026-12-20 - Post-smoke fixes (owner approved "continue")
+
+- PRs #18, #19, #20 merged (conflicts in `project-state.md`, `agent.py` and a test resolved by keeping both sides).
+- `lookup_order` now returns `refunds_pending_amount` (requested + approved) and `refunds_processed_amount` instead of the ambiguous `refunded_total`; `refundable_remaining` still counts both. `specs/tools/tools.md` amended accordingly. The system prompt says a pending refund must not be described as processed.
+- Claim guard: decimal amounts, `$` and "credited/refunded" are now recognised.
+- New `OLLAMA_THINK` setting (unset keeps model default; `false` disables hidden reasoning). Must be validated with `python -m app.agent.evaluation` on the live model; the earlier observation that thinking-off steps took 1-2s but the model asked "proceed?" instead of proposing is NOT solved by this change.
+- `tests/rag/vector_storage/test_qdrant_integration.py` now skips when an active alias exists (it used to repoint and delete the alias).

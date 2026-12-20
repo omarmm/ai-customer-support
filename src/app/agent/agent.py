@@ -40,10 +40,16 @@ FALLBACK_MESSAGE = (
 )
 MAX_REPLY_CHARS = 2000
 
+# A "gap" is up to N characters that do not end the sentence; a "." between
+# digits (45.50) is not a sentence end.
+def _gap(limit: int) -> str:
+    return rf"(?:[^.\n]|(?<=\d)\.(?=\d)){{0,{limit}}}"
+
+
 _REFUND_CLAIM = re.compile(
-    r"(refund[^.\n]{0,40}\b(has|have|was|were|is)\b[^.\n]{0,20}\b"
-    r"(been\s+)?(processed|approved|issued|completed|sent)\b)"
-    r"|(\bi(\s+have|'ve)\s+(processed|approved|issued)\b[^.\n]{0,30}refund)",
+    rf"(refund{_gap(40)}\b(has|have|was|were|is)\b{_gap(20)}\b"
+    r"(been\s+)?(processed|approved|issued|completed|sent|credited|refunded)\b)"
+    rf"|(\bi(\s+have|'ve)\s+(processed|approved|issued)\b{_gap(30)}refund)",
     re.IGNORECASE,
 )
 
@@ -159,7 +165,8 @@ class SupportAgent:
             "(for example S1). If knowledge is unavailable or empty, say you could not "
             "confirm the policy; do not guess.\n"
             "- To refund, use the request_refund tool; the customer is then asked to confirm. "
-            "Do not say the refund is done.\n"
+            "Do not say the refund is done. A refund listed as pending was only requested; "
+            "never describe it as processed or credited.\n"
             "- If you cannot help, set needs_human to true.\n\n"
             f"Tools:\n{tools}\n\n"
             "Reply with exactly one JSON object and nothing else:\n"

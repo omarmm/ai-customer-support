@@ -51,6 +51,12 @@ def test_composed_store_completes_generation_lifecycle() -> None:
         check_compatibility=False,
     )
 
+    # This test activates disposable generations and deletes the alias in its
+    # cleanup, so it must never run against an index that is already active.
+    if any(a.alias_name == "knowledge_vectors_active" for a in client.get_aliases().aliases):
+        client.close()
+        pytest.skip("an active alias already exists; refusing to touch it")
+
     suffix = uuid.uuid4().hex
     generation_a = hashlib.sha256(f"{suffix}:a".encode()).hexdigest()
     generation_b = hashlib.sha256(f"{suffix}:b".encode()).hexdigest()
