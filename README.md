@@ -179,6 +179,12 @@ Screenshots: [signed in](docs/images/demo-1-signin.png) · [refund proposal](doc
 
 With `APP_ENV=local`, open `http://localhost:8000/knowledge` to upload or replace `.md`/`.txt` policy documents, delete them, and run indexing with a progress bar per stage (ingested, chunked, embedded, stored in the vector DB, verified, activated). The assistant answers from the active index, so changes apply once indexing finishes. A failed run activates nothing and the previous index stays in use.
 
+Upload a document, then index it and watch each stage (captured from a local run):
+
+![Knowledge page after uploading a document](docs/images/knowledge-1-upload.png)
+
+![Knowledge page while the new index is being stored](docs/images/knowledge-2-progress.png)
+
 ## Getting Started
 
 ### Prerequisites

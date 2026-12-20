@@ -2686,3 +2686,10 @@ specification and acceptance criteria.
 
 - Added local-only `/knowledge` page and `/v1/dev/knowledge*` endpoints (list, put/replace, delete, start indexing, poll job). `build_index` gained an optional progress callback (stage order unchanged, no behaviour change without it). One job at a time, fresh services per run in a worker thread. Documents are written atomically to the knowledge directory (host-mounted in Docker Compose), so uploads show up as untracked files in git.
 - Limits: embedding progress is stage-level (one embedding call), job state is in memory (lost on restart), no authentication (APP_ENV=local only). Not yet run against real Ollama/Qdrant; owner verification pending.
+
+## 2026-12-20 - Knowledge UI verified on the real stack
+
+- Ran `/knowledge` in headless Chrome against live PostgreSQL, Qdrant and Ollama (`qwen-fast`): upload, index (new generation built and activated), replace, unchanged re-index (identical index reused) and delete all worked. Answers to "Are gift cards refundable?" followed the uploaded text and cited it, 3/3 each time.
+- Fixed, with tests: uploaded files were `root:root` mode `0600` on the host (now `0644`, owned like the knowledge directory); a document changed during an indexing run was reported as up to date. Also: after a restart the page no longer claims documents changed, and it polls every 250 ms because a small run finishes in under a second.
+- **Open, not fixed:** once the gift-card document was removed, the model still answered "Gift cards are not refundable", sometimes citing `refund-policy.md`, which does not mention them. It also invented price-matching and payment policies. Three prompt variants (3 runs per question) did not fix it and were not kept. Not tested with a stronger model.
+- Ollama-failure path not exercised live (Ollama was not started by this session); it is covered only by the fake-runner unit test.
