@@ -2656,3 +2656,7 @@ specification and acceptance criteria.
 ## 2026-12-20 - Demo page model switcher
 
 - `/demo` (APP_ENV=local) now has a model dropdown (same presets as the terminal chat), a "thinking…" indicator, per-reply response time and model label, and highlights the reply after a confirmed refund. PRs #21 and #22 merged.
+
+## 2026-12-20 - One-command local start
+
+- Owner's first local run failed because `.env.example` leaves `DATABASE_URL` and `OLLAMA_URL` empty (alembic/seed: unparsable URL; indexing: empty Ollama base URL). Added `scripts/dev-up.sh` (fills only empty values, generates `AUTH_SECRET`, builds, migrates, seeds, indexes) and Claude Code commands `/start`, `/compare-models`, `/smoke` plus `CLAUDE.md`. The `.env` step is tested; the Docker steps are NOT run here.
