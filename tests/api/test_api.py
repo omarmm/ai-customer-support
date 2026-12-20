@@ -161,3 +161,11 @@ def test_seed_is_idempotent(session_factory):
     assert second == []
     with session_factory() as s:
         assert len(s.execute(select(Customer)).scalars().all()) == 4  # 2 fixture + 2 seeded
+
+
+def test_demo_page_has_model_switcher_and_timing(session_factory):
+    client, _ = make_client(session_factory, [])
+
+    page = client.get("/demo").text
+
+    assert 'id="model"' in page and "/v1/dev/model" in page and "performance.now()" in page

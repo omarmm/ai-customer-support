@@ -2652,3 +2652,7 @@ specification and acceptance criteria.
 ## 2026-12-20 - Local model switching
 
 - Local-only `GET/POST /v1/dev/model` and `/model` in the terminal chat switch the running assistant between presets (`qwen`, `qwen-fast`, `haiku`, `sonnet`) by rebuilding the workflow from a copy of the settings; production composition is unchanged and the dev routes exist only when APP_ENV=local. Claude presets need ANTHROPIC_API_KEY on the server; the key is never returned. Run guide gained API-key steps and a plain explanation of thinking.
+
+## 2026-12-20 - Demo page model switcher
+
+- `/demo` (APP_ENV=local) now has a model dropdown (same presets as the terminal chat), a "thinking…" indicator, per-reply response time and model label, and highlights the reply after a confirmed refund. PRs #21 and #22 merged.
