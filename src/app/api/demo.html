@@ -16,6 +16,8 @@
   button.primary { background: #0b5fff; color: #fff; border-color: #0b5fff; }
   form { display: flex; gap: 8px; } input[type=text], input[type=email] { flex: 1; padding: 8px; border: 1px solid #bbb; border-radius: 6px; }
   #login { display: flex; gap: 8px; margin: 12px 0; }
+  #models { display: flex; gap: 8px; align-items: center; margin: 8px 0; } select { padding: 6px; border-radius: 6px; border: 1px solid #bbb; }
+  .ok { background: #dcfce7; border-color: #86efac; } .typing { color: #666; font-style: italic; }
 </style>
 </head>
 <body>
@@ -23,11 +25,12 @@
 <div class="banner">Local development only. Sign in by email (no password) with a seeded customer, then chat. Refunds always ask you to confirm first.</div>
 <div id="login"><input id="email" type="email" placeholder="customer email, e.g. alice@example.com" value="alice@example.com"><button class="primary" id="signin">Sign in</button></div>
 <div id="who" class="meta"></div>
+<div id="models"><label for="model">Model</label><select id="model"></select><span id="modelnote" class="meta"></span></div>
 <div id="log" aria-live="polite"></div>
 <form id="form"><input id="text" type="text" placeholder="e.g. I'd like a refund of 20 on order 1" autocomplete="off" disabled><button class="primary" id="send" disabled>Send</button></form>
 <script>
 const $ = (id) => document.getElementById(id);
-let token = null, conversation = "demo-" + Math.random().toString(36).slice(2, 10);
+let lastSeconds = null, confirmed = false, token = null, conversation = "demo-" + Math.random().toString(36).slice(2, 10);
 const mid = () => "m-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 function add(kind, text, meta) {
@@ -40,29 +43,50 @@ function add(kind, text, meta) {
 }
 
 async function post(body) {
+  const started = performance.now();
+  const typing = add("bot typing", "thinking…");
   const res = await fetch("/v1/support/messages", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
     body: JSON.stringify({ conversation_id: conversation, message_id: mid(), ...body }),
   });
+  typing.remove(); lastSeconds = ((performance.now() - started) / 1000).toFixed(1);
   if (!res.ok) { add("bot", "Error " + res.status + ": " + ((await res.json().catch(() => ({}))).detail || "request failed")); return null; }
   return res.json();
 }
 
 function render(reply) {
   const cites = (reply.citations || []).map(c => c.tag + " " + c.source_path).join(", ");
-  const meta = [cites && "Sources: " + cites, reply.needs_human && "A human will follow up", reply.reason_code && reply.reason_code !== "CONFIRMATION_REQUIRED" && ("code: " + reply.reason_code)].filter(Boolean).join(" · ");
-  const div = add("bot", reply.text, meta);
+  const meta = [cites && "Sources: " + cites, reply.needs_human && "A human will follow up", reply.reason_code && reply.reason_code !== "CONFIRMATION_REQUIRED" && ("code: " + reply.reason_code)].concat([lastSeconds + "s", $("model").value]).filter(Boolean).join(" · ");
+  const div = add("bot" + (confirmed ? " ok" : ""), reply.text, meta); confirmed = false;
   const p = reply.pending_confirmation;
   if (p && p.token) {
     const row = document.createElement("div"); row.className = "confirm";
     const yes = document.createElement("button"); yes.className = "primary"; yes.textContent = "Confirm refund of " + p.amount;
     const no = document.createElement("button"); no.textContent = "Cancel";
-    yes.onclick = async () => { row.remove(); const r = await post({ text: "", confirmation_token: p.token }); if (r) render(r); };
+    yes.onclick = async () => { row.remove(); confirmed = true; const r = await post({ text: "", confirmation_token: p.token }); if (r) render(r); };
     no.onclick = () => { row.remove(); add("bot", "Okay, I won't submit that refund."); };
     row.append(yes, no); div.appendChild(row);
   }
 }
+
+async function loadModels() {
+  const res = await fetch("/v1/dev/model"); if (!res.ok) return;
+  const data = await res.json(), sel = $("model"); sel.innerHTML = "";
+  for (const p of data.presets) {
+    const o = document.createElement("option"); o.value = p.name; o.disabled = !p.available;
+    o.textContent = p.name + (p.available ? "" : " (needs API key)"); o.title = p.description; sel.appendChild(o);
+  }
+  sel.value = data.active_preset || ""; $("modelnote").textContent = "running: " + data.provider + " / " + data.model;
+  if (!data.active_preset) { const o = document.createElement("option"); o.value = ""; o.textContent = data.model + " (default)"; sel.prepend(o); sel.value = ""; }
+}
+$("model").onchange = async () => {
+  if (!$("model").value) return;
+  const res = await fetch("/v1/dev/model", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preset: $("model").value }) });
+  if (!res.ok) { $("modelnote").textContent = "could not switch (" + res.status + ")"; }
+  await loadModels(); add("bot", "Switched model: " + $("modelnote").textContent.replace("running: ", ""));
+};
+loadModels();
 
 $("signin").onclick = async () => {
   const res = await fetch("/v1/dev/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: $("email").value }) });
