@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from app.api.auth import InvalidToken, issue_token, verify_token
+from app.devtools.presets import PRESETS, PresetUnavailable, apply_preset, is_available
 from app.domain.models.customer import Customer
 from app.tools.base import CallerContext
 from app.workflow.support import InboundMessage, InvalidSupportMessage
@@ -101,3 +102,49 @@ def dev_token(body: DevTokenBody, request: Request):
 @dev_router.get("/demo", response_class=HTMLResponse)
 def demo_page():
     return HTMLResponse(DEMO_PAGE.read_text(encoding="utf-8"))
+
+
+def _model_state(request: Request) -> dict:
+    settings = request.app.state.settings
+    return {
+        "active_preset": getattr(request.app.state, "active_preset", None),
+        "provider": getattr(request.app.state, "active_provider", settings.llm_provider),
+        "model": getattr(request.app.state, "active_model", settings.llm_model),
+        "presets": [
+            {"name": p.name, "description": p.description, "available": is_available(settings, p)}
+            for p in PRESETS.values()
+        ],
+    }
+
+
+@dev_router.get("/v1/dev/model")
+def get_model(request: Request):
+    """LOCAL ONLY: show the active model and the selectable presets."""
+
+    return _model_state(request)
+
+
+class ModelBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    preset: str = Field(min_length=1, max_length=40)
+
+
+@dev_router.post("/v1/dev/model")
+def set_model(body: ModelBody, request: Request):
+    """LOCAL ONLY: rebuild the assistant with another provider/model preset."""
+
+    state = request.app.state
+    try:
+        runtime = apply_preset(state.settings, body.preset)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Unknown preset.") from None
+    except PresetUnavailable as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    builder = getattr(state, "workflow_builder", None)
+    if builder is None:
+        raise HTTPException(status_code=503, detail="Model switching is unavailable.")
+    state.support_workflow = builder(runtime)
+    state.active_preset = body.preset
+    state.active_provider = runtime.llm_provider
+    state.active_model = runtime.llm_model
+    return _model_state(request)
