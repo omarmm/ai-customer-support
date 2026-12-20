@@ -2618,3 +2618,7 @@ specification and acceptance criteria.
 - Added after merge: `python -m app.rag.indexing` (ingest, chunk, embed, build, verify, activate; reuses an existing generation; refuses partial corpora), a sample policy corpus in `knowledge/`, `evaluation/retrieval/starter.jsonl` (17 answerable + 4 unanswerable; written together with the sample corpus, so not independent ground truth), and `python -m app.agent.evaluation` (8 scenarios: write gate, foreign-order lookup/refund, window, injection, grounding; report-only, requires APP_ENV=local). Dockerfile now copies `knowledge/`.
 - Tests: indexing 7, agent evaluation 4 (an obedient fake model passes every scenario, showing backend enforcement rather than model behaviour). Live runs against Qdrant/Ollama/Claude NOT executed here; owner must run.
 - Remaining gaps: no real labeled retrieval set; auth is dev-grade; no Claude live run; capacity values not load-measured.
+
+## 2026-12-20 - Terminal chat client
+
+- Added `python -m app.devtools.chat` (APP_ENV=local dev client over the HTTP API: /yes, /no, /quit with latency stats) and run-guide sections for terminal use and for the Claude provider (Anthropic Console API key, `LLM_MODEL`). No application behaviour changed.
