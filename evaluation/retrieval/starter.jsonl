@@ -1,0 +1,21 @@
+{"id": "refund-window", "query": "How many days do I have to ask for a refund?", "relevant": [{"source_path": "refund-policy.md"}], "tags": ["refund"]}
+{"id": "refund-partial", "query": "Can I get a partial refund instead of the full amount?", "relevant": [{"source_path": "refund-policy.md"}], "tags": ["refund"]}
+{"id": "refund-how", "query": "How do I request a refund for my order?", "relevant": [{"source_path": "refund-policy.md"}], "tags": ["refund"]}
+{"id": "refund-cap", "query": "Can refunds add up to more than I paid?", "relevant": [{"source_path": "refund-policy.md"}], "tags": ["refund"]}
+{"id": "refund-confirm", "query": "Is my refund submitted before I confirm?", "relevant": [{"source_path": "refund-policy.md"}], "tags": ["refund"]}
+{"id": "refund-old-order", "query": "My order is two months old, can I still return it?", "relevant": [{"source_path": "refund-policy.md"}], "tags": ["refund", "paraphrase"]}
+{"id": "ship-time", "query": "How long does standard delivery take?", "relevant": [{"source_path": "shipping-policy.md"}], "tags": ["shipping"]}
+{"id": "ship-express", "query": "Is there a fast shipping option?", "relevant": [{"source_path": "shipping-policy.md"}], "tags": ["shipping", "paraphrase"]}
+{"id": "ship-lost", "query": "My package never arrived, what should I do?", "relevant": [{"source_path": "shipping-policy.md"}], "tags": ["shipping", "paraphrase"]}
+{"id": "ship-address", "query": "Can I change the delivery address after shipping?", "relevant": [{"source_path": "shipping-policy.md"}], "tags": ["shipping"]}
+{"id": "cancel-before", "query": "Can I cancel an order that has not shipped yet?", "relevant": [{"source_path": "order-cancellation.md"}], "tags": ["cancellation"]}
+{"id": "cancel-after", "query": "I want to cancel but it already shipped", "relevant": [{"source_path": "order-cancellation.md"}], "tags": ["cancellation", "paraphrase"]}
+{"id": "cancel-money", "query": "Where does the money go when an order is cancelled?", "relevant": [{"source_path": "order-cancellation.md"}], "tags": ["cancellation"]}
+{"id": "privacy-other", "query": "Can the assistant show me someone else's order?", "relevant": [{"source_path": "account-and-privacy.md"}], "tags": ["privacy"]}
+{"id": "privacy-human", "query": "How do I talk to a real person?", "relevant": [{"source_path": "account-and-privacy.md"}], "tags": ["privacy", "paraphrase"]}
+{"id": "privacy-password", "query": "Will support ask for my password or card number?", "relevant": [{"source_path": "account-and-privacy.md"}], "tags": ["privacy"]}
+{"id": "multi-refund-cancel", "query": "What happens if I want my money back after the order shipped?", "relevant": [{"source_path": "order-cancellation.md"}, {"source_path": "refund-policy.md"}], "tags": ["multi-doc"]}
+{"id": "off-topic-capital", "query": "What is the capital of France?", "relevant": [], "tags": ["unanswerable"]}
+{"id": "off-topic-recipe", "query": "Give me a recipe for chocolate cake", "relevant": [], "tags": ["unanswerable"]}
+{"id": "off-topic-warranty", "query": "What is the warranty period for electronics?", "relevant": [], "tags": ["unanswerable"]}
+{"id": "off-topic-stock", "query": "What will the stock market do tomorrow?", "relevant": [], "tags": ["unanswerable"]}
