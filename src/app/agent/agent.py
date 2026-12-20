@@ -113,6 +113,7 @@ class AgentOutcome:
 @dataclass
 class _Run:
     scratch: list[str] = field(default_factory=list)
+    corrected: bool = False
     blocks: dict[str, ContextBlock] = field(default_factory=dict)
     seen_calls: set[str] = field(default_factory=set)
     steps: int = 0
@@ -293,6 +294,16 @@ class SupportAgent:
                 return self._fallback(run, "INVALID_MODEL_OUTPUT")
 
             if isinstance(action, _FinalAction):
+                if not run.corrected and _REFUND_CLAIM.search(action.message):
+                    # The model announced an outcome no tool produced. Give it one
+                    # chance to use the proposal tool instead of failing the turn.
+                    run.corrected = True
+                    run.scratch.append(
+                        "Correction (backend): your last reply claimed a refund outcome. "
+                        "No refund has been made. If the customer wants a refund, call the "
+                        "request_refund tool; otherwise answer without claiming any outcome."
+                    )
+                    continue
                 return self._finalize(action, run, canary)
 
             # ---- tool action ----

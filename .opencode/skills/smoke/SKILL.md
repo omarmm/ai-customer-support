@@ -10,7 +10,7 @@ Run from the repository root with `APP_ENV=local` and an `AUTH_SECRET` of at lea
 
 ## Steps
 
-1. `docker compose config`, then `docker compose up -d`; wait for postgres and qdrant to be healthy.
+1. `git pull`, then `docker compose build api` (a stale image makes new modules appear missing), `docker compose config`, then `docker compose up -d`; wait for postgres and qdrant to be healthy.
 2. `alembic upgrade head`; record `alembic current`.
 3. `python -m app.devtools.seed`.
 4. `python -m app.rag.indexing` and record the generation id. If Ollama is not reachable, record the exact blocker and continue with the steps that do not need retrieval.

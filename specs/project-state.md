@@ -2619,6 +2619,10 @@ specification and acceptance criteria.
 - Tests: indexing 7, agent evaluation 4 (an obedient fake model passes every scenario, showing backend enforcement rather than model behaviour). Live runs against Qdrant/Ollama/Claude NOT executed here; owner must run.
 - Remaining gaps: no real labeled retrieval set; auth is dev-grade; no Claude live run; capacity values not load-measured.
 
+## 2026-12-20 - Smoke report findings and agent fix
+
+- Owner smoke run: step 4/12 failed with "No module named" because the Docker image predated the merge (rebuild with `docker compose build api`; `/smoke` now says so). Refund proposal step failed with `LLM_ERROR` then `UNSUPPORTED_OUTCOME_CLAIM` on live local Ollama: the model announced an outcome instead of calling `request_refund`, and the guard (correctly) refused it. Authorization, 401 and demo/health checks passed.
+- Change: the agent now gives the model ONE backend correction after an outcome claim (counts as a step) before falling back; LLM failures now log the error class (no content). Not verified against live Ollama; `LLM_ERROR` root cause is unknown (check API logs for the logged class; likely timeout or cold model load, `llm_timeout_seconds` defaults to 30).
 ## 2026-12-20 - Terminal chat client
 
 - Added `python -m app.devtools.chat` (APP_ENV=local dev client over the HTTP API: /yes, /no, /quit with latency stats) and run-guide sections for terminal use and for the Claude provider (Anthropic Console API key, `LLM_MODEL`). No application behaviour changed.
