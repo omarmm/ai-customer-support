@@ -2609,6 +2609,9 @@ specification and acceptance criteria.
 - **Not run / blockers:** No live Claude API call was made (no API key in environment). `python -m app.rag.evaluation.retrieval evaluation/retrieval/sample.jsonl` was not executed end-to-end against live services (no labeled real corpus; CLI help/load path is covered by tests). Retrieval capacity values remain conservative/unload-measured as recorded. The manual refund smoke used the local Ollama model available in this environment; behavior is LLM-dependent.
 - **Remaining work:** Owner review/approval and any explicit merge decision remain owner actions. Retrieval quality evaluation still needs a labeled corpus. Production auth/IdP hardening remains out of scope of this handoff. No next task was started.
 
+## 2026-12-20 - Workflow commands
+
+- Added `/finish-handoff` (records a complete active handoff) and `/smoke` (local end-to-end refund smoke test) as OpenCode commands and skills. `verify-task` now accepts a cumulative handoff only when the handoff states owner approval and lists every task ID, and requires being run from a checkout of the handoff branch.
 ## 2026-12-20 - Post-merge completion (branch `feature/finish-support-v1`)
 
 - SUPPORT-V1 merged to `master` via PR #15 (owner-verified).

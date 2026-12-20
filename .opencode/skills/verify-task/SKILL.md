@@ -19,7 +19,11 @@ This command is exclusively for verifying and finalizing an implementation alrea
 5. Confirm the prepared commit is present and inspect the diff against the stated base.
 6. Read only the approved specification, task breakdown, relevant implementation, and tests.
 
+A cumulative handoff covering several tasks is accepted only when the handoff entry itself states that the owner approved cumulative verification and lists every task ID it covers. Verify each listed task's scope; do not add tasks that are not listed.
+
 If no complete active handoff exists, stop and report what is missing. Do not infer a branch, task, commit, or requirements. Do not fall back to `/next-task`.
+
+Run this command from a checkout of the handoff branch (the handoff is read from the working copy first). If the checked-out branch differs from the handoff branch, report it and fetch the handoff branch before continuing.
 
 ## Verification and finalization
 
