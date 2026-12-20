@@ -2676,3 +2676,8 @@ specification and acceptance criteria.
 ## 2026-12-20 - Design decisions document
 
 - Added `docs/design-decisions.md` (decisions, reasons, costs, evidence) linked from the README. Secret scan of tracked files found nothing.
+
+## 2026-12-20 - Refusal wording and interview notes
+
+- Demo run showed the model telling a customer an order was "outside the refund window" when nothing was left to refund. Added a system-prompt rule (give only the reason shown by the tool result or order data) and a prompt test. Not reproduced with the real model; the owner can re-check with the old wording on order 588.
+- Added `docs/interview-notes.md` (two lines per design decision, plus honest limits).
