@@ -73,7 +73,8 @@ function renderDocs(docs) {
 
 function renderJob(state) {
   const job = state.job;
-  $("dirty").textContent = state.needs_index ? "Documents changed since the last index." : "Index is up to date.";
+  $("dirty").textContent = job && job.state === "running" ? "" : !state.needs_index ? "Index is up to date." :
+    job ? "Documents changed since the last index." : "Not indexed since the server started.";
   const box = $("stages"); box.textContent = "";
   $("index").disabled = !!(job && job.state === "running");
   if (!job) { $("result").textContent = ""; return; }
@@ -100,7 +101,7 @@ function renderJob(state) {
 async function load() {
   const state = await api("GET", "/v1/dev/knowledge");
   renderDocs(state.documents); renderJob(state);
-  if (state.job && state.job.state === "running") { if (!polling) polling = setInterval(load, 700); }
+  if (state.job && state.job.state === "running") { if (!polling) polling = setInterval(load, 250); }
   else if (polling) { clearInterval(polling); polling = null; }
 }
 

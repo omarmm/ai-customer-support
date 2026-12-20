@@ -71,11 +71,26 @@ class KnowledgeAdmin:
         try:
             with os.fdopen(fd, "wb") as handle:
                 handle.write(data)
+            self._match_owner(tmp)
             os.replace(tmp, path)
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
             raise
         return "replaced" if existed else "created"
+
+    def _match_owner(self, tmp: str) -> None:
+        """Undo mkstemp's private 0600 mode and, where permitted, its owner.
+
+        The container runs as root on a host-mounted directory; without this the
+        developer cannot read, edit or commit an uploaded document.
+        """
+
+        os.chmod(tmp, 0o644)
+        root = self._root.stat()
+        try:
+            os.chown(tmp, root.st_uid, root.st_gid)
+        except OSError:
+            pass  # not root, or the filesystem has no ownership
 
     def delete(self, name: str) -> None:
         path = self._path(name)
@@ -116,6 +131,7 @@ class IndexJobs:
         self._lock = threading.Lock()
         self._job: dict | None = None
         self.needs_index = True
+        self._changes = 0
 
     def start(self) -> dict:
         with self._lock:
@@ -131,7 +147,8 @@ class IndexJobs:
                 "error": None,
             }
             self._job = job
-        threading.Thread(target=self._work, args=(job,), daemon=True).start()
+            changes = self._changes
+        threading.Thread(target=self._work, args=(job, changes), daemon=True).start()
         return self.snapshot()
 
     def _progress(self, job: dict, stage: str, state: str, done: int, total: int) -> None:
@@ -140,13 +157,14 @@ class IndexJobs:
                 if item["name"] == stage:
                     item.update(state=state, done=done, total=total)
 
-    def _work(self, job: dict) -> None:
+    def _work(self, job: dict, changes: int) -> None:
         try:
             report = self._runner(lambda *a: self._progress(job, *a))
             with self._lock:
                 job["result"] = asdict(report)
                 job["state"] = "done"
-                self.needs_index = False
+                # A document changed during the run may not be in this index.
+                self.needs_index = self._changes != changes
         except Exception as exc:  # shown to the local developer; never contains secrets
             message = str(exc) if isinstance(exc, IndexingError) else f"{type(exc).__name__}: {exc}"
             with self._lock:
@@ -168,6 +186,7 @@ class IndexJobs:
 
     def mark_dirty(self) -> None:
         with self._lock:
+            self._changes += 1
             self.needs_index = True
 
 

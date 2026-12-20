@@ -1,3 +1,4 @@
+import os
 import threading
 from types import SimpleNamespace
 
@@ -29,6 +30,18 @@ def test_save_replace_list_delete(tmp_path):
     assert admin.list() == []
     with pytest.raises(DocumentNotFound):
         admin.delete("Refunds.md")
+
+
+def test_saved_files_are_readable_and_owned_like_the_directory(tmp_path):
+    if os.geteuid() == 0:
+        os.chown(tmp_path, 1234, 1234)
+    admin = KnowledgeAdmin(tmp_path, 1000)
+
+    for _ in ("created", "replaced"):
+        admin.save("a.md", "text")
+        saved, root = (tmp_path / "a.md").stat(), tmp_path.stat()
+        assert saved.st_mode & 0o777 == 0o644
+        assert saved.st_uid == root.st_uid
 
 
 @pytest.mark.parametrize("name", ["../x.md", "a/b.md", "x.exe", ".md", "a" * 120 + ".md", "x.md\n", "..md", ""])
@@ -85,6 +98,18 @@ def test_job_failure_marks_running_stage_failed_and_keeps_dirty():
     assert snap["job"]["state"] == "failed" and stages["embed"] == "failed"
     assert "embedding service unavailable" in snap["job"]["error"]
     assert snap["needs_index"] is True
+
+
+def test_change_during_a_run_keeps_needs_index():
+    gate = threading.Event()
+    jobs = IndexJobs(lambda progress: gate.wait(5) and report())
+    jobs.start()
+    jobs.mark_dirty()
+    gate.set()
+
+    assert wait(jobs)["needs_index"] is True
+    jobs.start()
+    assert wait(jobs)["needs_index"] is False
 
 
 def test_only_one_job_at_a_time():
