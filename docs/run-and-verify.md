@@ -2,6 +2,8 @@
 
 ## 1. Start the stack
 
+Easiest: `scripts/dev-up.sh` (or `/start` in Claude Code). It creates and fills `.env` (only empty values; your own are never overwritten), builds, migrates, seeds, indexes, and prints the demo URL. Stop with `scripts/dev-up.sh down`. The manual steps below do the same thing. Note that `.env.example` deliberately leaves `DATABASE_URL` and `OLLAMA_URL` empty, so copying it alone is not enough.
+
     cp .env.example .env
     # edit .env: set AUTH_SECRET (at least 32 random characters) and APP_ENV=local
     docker compose up -d
