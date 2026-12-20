@@ -32,6 +32,10 @@ The project is built in the open as a demonstration of production AI engineering
 
 Business rules do not live in prompts. They live in code and are enforced inside database transactions.
 
+## Visual Guide (Arabic)
+
+A visual, Arabic-first walkthrough of the architecture, request lifecycle, RAG pipeline, Agent/Tools, security boundaries, code map, and project evolution: **[Open the Visual Guide](docs/visual-guide/README.md)**.
+
 ## Project Status
 
 A working end-to-end prototype. The table separates what is built and verified from what is still open; the full checklist is in [`docs/project-status.md`](docs/project-status.md).
