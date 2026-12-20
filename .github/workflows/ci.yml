@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: ai_support
+          POSTGRES_USER: ai_support
+          POSTGRES_PASSWORD: ai_support_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ai_support"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      APP_ENV: local
+      APP_NAME: AI Customer Support Backend
+      DATABASE_URL: postgresql+psycopg://ai_support:ai_support_dev@localhost:5432/ai_support
+      QDRANT_URL: http://localhost:6333
+      OLLAMA_URL: http://localhost:11434
+      LLM_PROVIDER: ollama
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Apply migrations
+        run: alembic upgrade head
+      - name: Run tests
+        # Live Ollama and Qdrant suites are opt-in and skipped by default.
+        # The one test below needs a running Ollama server.
+        run: pytest tests -q --deselect tests/llm/test_ollama_integration.py::test_ollama_real_integration

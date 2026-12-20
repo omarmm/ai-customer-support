@@ -38,9 +38,9 @@ AI Customer Support Backend
 │   └── ✅ Terminal chat with per-model latency stats
 ├── Quality gates
 │   ├── ✅ 1,300+ tests; owner-run verification of every task
-│   └── ⬜ CI pipeline (tests are run by hand today)
+│   └── ✅ CI on GitHub Actions (PostgreSQL service; live Ollama/Qdrant suites stay opt-in)
 └── Open work (prioritised)
-    ├── 1. ⬜ CI on GitHub Actions (tests on every PR; biggest signal per hour)
+    ├── 1. ✅ CI on GitHub Actions (done)
     ├── 2. ⬜ Record a model comparison: qwen vs qwen-fast vs Haiku vs Sonnet (use /compare-models)
     ├── 3. ⬜ Real evaluation data: your own policies and human-reviewed labels
     ├── 4. ⬜ Production authentication (today: dev-grade HMAC token, local only)
