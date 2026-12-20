@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from app.rag.vector_storage.contracts import (
@@ -68,7 +69,20 @@ def generation_id_for(embedding_config_id: str, chunk_ids) -> str:
     })
 
 
-async def build_index(ingestion, chunking, embedding, store) -> IndexingReport:
+ProgressCallback = Callable[[str, str, int, int], None]
+"""``progress(stage, state, done, total)``; state is running, done or failed."""
+
+STAGES = ("ingest", "chunk", "embed", "build", "verify", "activate")
+
+
+async def build_index(
+    ingestion, chunking, embedding, store, progress: ProgressCallback | None = None
+) -> IndexingReport:
+    def report(stage: str, state: str, done: int = 0, total: int = 0) -> None:
+        if progress is not None:
+            progress(stage, state, done, total)
+
+    report("ingest", "running")
     ingested = ingestion.ingest()
     if ingested.failed_count:
         raise IndexingError(
@@ -77,16 +91,23 @@ async def build_index(ingestion, chunking, embedding, store) -> IndexingReport:
     if not ingested.documents:
         raise IndexingError("no knowledge documents found; nothing to index")
 
+    n_docs = len(ingested.documents)
+    report("ingest", "done", n_docs, n_docs)
+
+    report("chunk", "running")
     chunked = chunking.chunk(ingested.documents)
     chunks = [chunk for document in chunked.documents for chunk in document.chunks]
     if not chunks:
         raise IndexingError("documents produced no chunks; nothing to index")
+    report("chunk", "done", len(chunks), len(chunks))
 
+    report("embed", "running", 0, len(chunks))
     embedded = await embedding.embed_chunks(chunks)
     vectors = {item.chunk_id: item.vector for item in embedded.embeddings}
     missing = [c.chunk_id for c in chunks if c.chunk_id not in vectors]
     if missing:
         raise IndexingError(f"{len(missing)} chunk(s) have no embedding; refusing to index")
+    report("embed", "done", len(chunks), len(chunks))
 
     embedding_config_id = embedded.config.config_id
     generation_id = generation_id_for(embedding_config_id, [c.chunk_id for c in chunks])
@@ -97,6 +118,7 @@ async def build_index(ingestion, chunking, embedding, store) -> IndexingReport:
         existing = None
 
     built = False
+    report("build", "running", 0, len(chunks))
     if existing is None:
         store.create_generation(CreateGenerationRequest(
             generation_id=generation_id,
@@ -128,19 +150,27 @@ async def build_index(ingestion, chunking, embedding, store) -> IndexingReport:
                 generation_id, tuple(points[start:start + MAX_UPSERT_BATCH_SIZE])))
             if not result.succeeded:
                 raise IndexingError("upsert did not complete; generation not activated")
+            report("build", "running", min(start + MAX_UPSERT_BATCH_SIZE, len(points)), len(points))
         built = True
+    report("build", "done", len(chunks), len(chunks))
 
+    report("verify", "running")
     store.verify_generation(VerifyGenerationRequest(
         generation_id=generation_id,
         embedding_config_id=embedding_config_id,
         expected_point_count=len(chunks),
     ))
 
+    report("verify", "done", len(chunks), len(chunks))
+
     info = store.get_generation_info(GetGenerationInfoRequest(generation_id))
+    report("activate", "running")
     if info.is_active:
+        report("activate", "done")
         return IndexingReport(generation_id, embedding_config_id, len(ingested.documents),
                               len(chunks), built, False, None)
     activation = store.activate_generation(ActivateGenerationRequest(generation_id))
+    report("activate", "done")
     return IndexingReport(generation_id, embedding_config_id, len(ingested.documents),
                           len(chunks), built, True, activation.previous_generation_id)
 

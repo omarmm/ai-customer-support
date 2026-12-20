@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Customer Support — knowledge</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 720px; margin: 24px auto; padding: 0 16px; color: #1c1c1c; }
+  h1 { font-size: 20px; } h2 { font-size: 16px; margin: 22px 0 8px; }
+  .banner { background: #fff4d6; border: 1px solid #e6c766; padding: 8px 12px; border-radius: 6px; font-size: 13px; }
+  .meta { font-size: 12px; color: #666; }
+  button { padding: 6px 14px; border-radius: 6px; border: 1px solid #888; background: #fff; cursor: pointer; }
+  button.primary { background: #0b5fff; color: #fff; border-color: #0b5fff; } button:disabled { opacity: .5; cursor: default; }
+  #drop { border: 2px dashed #bbb; border-radius: 8px; padding: 18px; text-align: center; background: #fafafa; }
+  #drop.over { border-color: #0b5fff; background: #eef4ff; }
+  table { width: 100%; border-collapse: collapse; } td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; font-size: 14px; }
+  #notice { margin: 10px 0; padding: 8px 12px; border-radius: 6px; font-size: 13px; display: none; }
+  .warn { background: #fff4d6; border: 1px solid #e6c766; } .good { background: #dcfce7; border: 1px solid #86efac; } .bad { background: #fee2e2; border: 1px solid #fca5a5; }
+  .stage { display: grid; grid-template-columns: 170px 1fr 110px; gap: 10px; align-items: center; margin: 8px 0; }
+  .bar { height: 12px; background: #e5e7eb; border-radius: 6px; overflow: hidden; } .fill { height: 100%; width: 0; background: #0b5fff; transition: width .25s; }
+  .fill.done { background: #16a34a; } .fill.failed { background: #dc2626; }
+  .state { font-size: 13px; color: #555; }
+</style>
+</head>
+<body>
+<h1>Knowledge documents</h1>
+<div class="banner">Local development only. Upload <code>.md</code> or <code>.txt</code> policy documents, then index them. The assistant answers from the active index, so uploads only take effect after indexing finishes. <a href="/demo">Open the chat</a>.</div>
+
+<h2>1. Upload or replace</h2>
+<div id="drop">Drop files here or <button id="pick">choose files</button><input id="file" type="file" accept=".md,.txt" multiple hidden>
+  <div class="meta">A file with the same name replaces the existing document.</div></div>
+<div id="notice" role="status"></div>
+
+<h2>2. Documents</h2>
+<table><thead><tr><th>Name</th><th>Size</th><th></th></tr></thead><tbody id="docs"></tbody></table>
+<div id="empty" class="meta" hidden>No documents yet.</div>
+
+<h2>3. Index</h2>
+<p><button class="primary" id="index">Index now</button> <span id="dirty" class="meta"></span></p>
+<div id="stages"></div>
+<div id="result" class="meta"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const LABELS = { ingest: "Ingested", chunk: "Chunked", embed: "Embedded", build: "Stored in vector DB", verify: "Verified", activate: "Activated" };
+let polling = null;
+
+function notice(kind, text) { const n = $("notice"); n.className = kind; n.textContent = text; n.style.display = "block"; }
+async function api(method, path, body) {
+  const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || ("HTTP " + r.status));
+  return data;
+}
+
+function renderDocs(docs) {
+  const body = $("docs"); body.textContent = "";
+  $("empty").hidden = docs.length > 0;
+  for (const d of docs) {
+    const tr = document.createElement("tr");
+    const name = document.createElement("td"); name.textContent = d.name;
+    const size = document.createElement("td"); size.textContent = (d.size < 1024 ? d.size + " B" : (d.size / 1024).toFixed(1) + " KB");
+    const act = document.createElement("td");
+    const del = document.createElement("button"); del.textContent = "Delete";
+    del.onclick = async () => {
+      if (!confirm("Delete " + d.name + "? It stays in the index until you index again.")) return;
+      try { await api("DELETE", "/v1/dev/knowledge/documents/" + encodeURIComponent(d.name)); notice("warn", "Deleted " + d.name + ". Index again to apply."); load(); }
+      catch (e) { notice("bad", e.message); }
+    };
+    act.appendChild(del); tr.append(name, size, act); body.appendChild(tr);
+  }
+}
+
+function renderJob(state) {
+  const job = state.job;
+  $("dirty").textContent = job && job.state === "running" ? "" : !state.needs_index ? "Index is up to date." :
+    job ? "Documents changed since the last index." : "Not indexed since the server started.";
+  const box = $("stages"); box.textContent = "";
+  $("index").disabled = !!(job && job.state === "running");
+  if (!job) { $("result").textContent = ""; return; }
+  for (const s of job.stages) {
+    const row = document.createElement("div"); row.className = "stage";
+    const label = document.createElement("div"); label.textContent = LABELS[s.name];
+    const bar = document.createElement("div"); bar.className = "bar";
+    const fill = document.createElement("div"); fill.className = "fill " + (s.state === "done" ? "done" : s.state === "failed" ? "failed" : "");
+    const pct = s.state === "done" ? 100 : (s.total ? Math.round(100 * s.done / s.total) : (s.state === "running" ? 8 : 0));
+    fill.style.width = pct + "%"; bar.appendChild(fill);
+    const st = document.createElement("div"); st.className = "state";
+    st.textContent = s.state + (s.total ? " (" + s.done + "/" + s.total + ")" : "");
+    row.append(label, bar, st); box.appendChild(row);
+  }
+  const res = $("result");
+  if (job.state === "done" && job.result) {
+    const r = job.result;
+    res.textContent = "Done: " + r.documents + " documents, " + r.chunks + " chunks. " + (r.built ? "New index built" : "Identical index reused") +
+      (r.activated ? " and activated." : " (already active).") + " Generation " + r.generation_id.slice(0, 12) + ".";
+  } else if (job.state === "failed") { res.textContent = "Failed: " + job.error + " Nothing was activated; the previous index is still in use."; }
+  else { res.textContent = "Running…"; }
+}
+
+async function load() {
+  const state = await api("GET", "/v1/dev/knowledge");
+  renderDocs(state.documents); renderJob(state);
+  if (state.job && state.job.state === "running") { if (!polling) polling = setInterval(load, 250); }
+  else if (polling) { clearInterval(polling); polling = null; }
+}
+
+async function upload(files) {
+  for (const f of files) {
+    if (!/\.(md|txt)$/i.test(f.name)) { notice("bad", f.name + ": only .md and .txt files are supported."); continue; }
+    const existing = [...$("docs").children].some((tr) => tr.firstChild.textContent === f.name);
+    if (existing && !confirm("Replace the existing " + f.name + "?")) continue;
+    try {
+      const out = await api("PUT", "/v1/dev/knowledge/documents", { filename: f.name, content: await f.text() });
+      notice("warn", (out.outcome === "replaced" ? "Replaced " : "Uploaded ") + f.name + ". Click “Index now” to apply.");
+    } catch (e) { notice("bad", f.name + ": " + e.message); }
+  }
+  load();
+}
+
+$("pick").onclick = () => $("file").click();
+$("file").onchange = (e) => { upload([...e.target.files]); e.target.value = ""; };
+const drop = $("drop");
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); upload([...e.dataTransfer.files]); };
+$("index").onclick = async () => {
+  try { await api("POST", "/v1/dev/knowledge/index"); $("notice").style.display = "none"; load(); }
+  catch (e) { notice("bad", e.message); }
+};
+load().catch((e) => notice("bad", e.message));
+</script>
+</body>
+</html>

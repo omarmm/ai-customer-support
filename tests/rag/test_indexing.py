@@ -142,3 +142,16 @@ def test_generation_identity_is_order_independent_and_content_sensitive():
     assert generation_id_for("e", ["a", "b"]) == generation_id_for("e", ["b", "a"])
     assert generation_id_for("e", ["a"]) != generation_id_for("e", ["a", "b"])
     assert generation_id_for("e", ["a"]) != generation_id_for("f", ["a"])
+
+
+@pytest.mark.asyncio
+async def test_progress_reports_every_stage_in_order():
+    ingestion, chunking = services(ROOT / "knowledge")
+    events = []
+
+    await build_index(ingestion, chunking, FakeEmbedding(), FakeStore(),
+                      progress=lambda stage, state, done, total: events.append((stage, state)))
+
+    done = [stage for stage, state in events if state == "done"]
+    assert done == ["ingest", "chunk", "embed", "build", "verify", "activate"]
+    assert events[0] == ("ingest", "running")
