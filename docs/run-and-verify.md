@@ -37,6 +37,7 @@ This ingests, chunks and embeds `knowledge/`, builds a new generation, verifies 
     pytest tests
     python -m app.rag.evaluation.retrieval evaluation/retrieval/starter.jsonl   # needs the index built
     python -m app.agent.evaluation                                              # APP_ENV=local, seeded DB, real LLM
+    docker compose exec -T api python -m app.devtools.compare --write docs/model-comparison.md   # compare every available model
 
 Then run `verify-task` as usual.
 
