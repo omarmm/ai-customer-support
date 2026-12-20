@@ -2693,3 +2693,7 @@ specification and acceptance criteria.
 - Fixed, with tests: uploaded files were `root:root` mode `0600` on the host (now `0644`, owned like the knowledge directory); a document changed during an indexing run was reported as up to date. Also: after a restart the page no longer claims documents changed, and it polls every 250 ms because a small run finishes in under a second.
 - **Open, not fixed:** once the gift-card document was removed, the model still answered "Gift cards are not refundable", sometimes citing `refund-policy.md`, which does not mention them. It also invented price-matching and payment policies. Three prompt variants (3 runs per question) did not fix it and were not kept. Not tested with a stronger model.
 - Ollama-failure path not exercised live (Ollama was not started by this session); it is covered only by the fake-runner unit test.
+
+## 2026-12-20 - Known limitation recorded
+
+- PR #32 merged. Documented in `docs/project-status.md` that policy answers can be invented by the small local model (gift-card test, 3/3) and are not checked against retrieved text.
