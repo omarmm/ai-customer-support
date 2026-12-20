@@ -2681,3 +2681,8 @@ specification and acceptance criteria.
 
 - Demo run showed the model telling a customer an order was "outside the refund window" when nothing was left to refund. Added a system-prompt rule (give only the reason shown by the tool result or order data) and a prompt test. Not reproduced with the real model; the owner can re-check with the old wording on order 588.
 - Added `docs/interview-notes.md` (two lines per design decision, plus honest limits).
+
+## 2026-12-20 - Knowledge upload and indexing UI
+
+- Added local-only `/knowledge` page and `/v1/dev/knowledge*` endpoints (list, put/replace, delete, start indexing, poll job). `build_index` gained an optional progress callback (stage order unchanged, no behaviour change without it). One job at a time, fresh services per run in a worker thread. Documents are written atomically to the knowledge directory (host-mounted in Docker Compose), so uploads show up as untracked files in git.
+- Limits: embedding progress is stage-level (one embedding call), job state is in memory (lost on restart), no authentication (APP_ENV=local only). Not yet run against real Ollama/Qdrant; owner verification pending.

@@ -12,6 +12,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from app.api.auth import InvalidToken, issue_token, verify_token
+from app.devtools.knowledge_admin import (
+    DocumentNotFound, InvalidDocument, JobAlreadyRunning,
+)
 from app.devtools.presets import PRESETS, PresetUnavailable, apply_preset, is_available
 from app.domain.models.customer import Customer
 from app.tools.base import CallerContext
@@ -22,6 +25,7 @@ dev_router = APIRouter()
 
 _CORRELATION = re.compile(r"[A-Za-z0-9_\-]{1,64}\Z")
 DEMO_PAGE = Path(__file__).with_name("demo.html")
+KNOWLEDGE_PAGE = Path(__file__).with_name("knowledge.html")
 
 
 class MessageBody(BaseModel):
@@ -148,3 +152,65 @@ def set_model(body: ModelBody, request: Request):
     state.active_provider = runtime.llm_provider
     state.active_model = runtime.llm_model
     return _model_state(request)
+
+
+# ---- local-only knowledge management (upload, replace, index with progress) ----
+
+@dev_router.get("/knowledge", response_class=HTMLResponse)
+def knowledge_page():
+    return HTMLResponse(KNOWLEDGE_PAGE.read_text(encoding="utf-8"))
+
+
+def _knowledge(request: Request):
+    admin = getattr(request.app.state, "knowledge_admin", None)
+    jobs = getattr(request.app.state, "index_jobs", None)
+    if admin is None or jobs is None:
+        raise HTTPException(status_code=503, detail="Knowledge management is unavailable.")
+    return admin, jobs
+
+
+class DocumentBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    filename: str = Field(min_length=1, max_length=120)
+    content: str = Field(max_length=2_000_000)
+
+
+@dev_router.get("/v1/dev/knowledge")
+def list_knowledge(request: Request):
+    admin, jobs = _knowledge(request)
+    return {"documents": admin.list(), **jobs.snapshot()}
+
+
+@dev_router.put("/v1/dev/knowledge/documents")
+def put_document(body: DocumentBody, request: Request):
+    """Create or replace one ``.md``/``.txt`` document. Does not index."""
+
+    admin, jobs = _knowledge(request)
+    try:
+        outcome = admin.save(body.filename, body.content)
+    except InvalidDocument as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    jobs.mark_dirty()
+    return {"name": body.filename, "outcome": outcome}
+
+
+@dev_router.delete("/v1/dev/knowledge/documents/{name}")
+def delete_document(name: str, request: Request):
+    admin, jobs = _knowledge(request)
+    try:
+        admin.delete(name)
+    except InvalidDocument as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except DocumentNotFound:
+        raise HTTPException(status_code=404, detail="Unknown document.") from None
+    jobs.mark_dirty()
+    return {"name": name, "deleted": True}
+
+
+@dev_router.post("/v1/dev/knowledge/index", status_code=202)
+def start_indexing(request: Request):
+    _, jobs = _knowledge(request)
+    try:
+        return jobs.start()
+    except JobAlreadyRunning as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None

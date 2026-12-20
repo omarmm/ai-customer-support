@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from app.agent.agent import AgentConfig, SupportAgent
 from app.api.support import dev_router, router as support_router
 from app.core.config import get_settings
+from app.devtools.knowledge_admin import IndexJobs, build_admin, default_index_runner
 from app.infrastructure.database.session import SessionLocal
 from app.llm.cost import CostCalculator, PricingTable
 from app.llm.providers.factory import build_llm_provider
@@ -76,6 +77,8 @@ async def lifespan(application: FastAPI):
     application.state.support_workflow = build_support_workflow(application)
     application.state.workflow_builder = lambda runtime: build_support_workflow(application, runtime)
     application.state.active_preset = None
+    application.state.knowledge_admin = build_admin(settings)
+    application.state.index_jobs = IndexJobs(default_index_runner(settings))
     yield
 
 

@@ -175,6 +175,10 @@ The demo page and terminal chat (`python -m app.devtools.chat`) can switch betwe
 
 Screenshots: [signed in](docs/images/demo-1-signin.png) · [refund proposal](docs/images/demo-2-proposal.png) · [refund confirmed](docs/images/demo-3-confirmed.png) · [another customer's order](docs/images/demo-4-other-customer.png)
 
+### Knowledge UI
+
+With `APP_ENV=local`, open `http://localhost:8000/knowledge` to upload or replace `.md`/`.txt` policy documents, delete them, and run indexing with a progress bar per stage (ingested, chunked, embedded, stored in the vector DB, verified, activated). The assistant answers from the active index, so changes apply once indexing finishes. A failed run activates nothing and the previous index stays in use.
+
 ## Getting Started
 
 ### Prerequisites
