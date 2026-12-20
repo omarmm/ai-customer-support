@@ -2648,3 +2648,7 @@ specification and acceptance criteria.
 - Claim guard: decimal amounts, `$` and "credited/refunded" are now recognised.
 - New `OLLAMA_THINK` setting (unset keeps model default; `false` disables hidden reasoning). Must be validated with `python -m app.agent.evaluation` on the live model; the earlier observation that thinking-off steps took 1-2s but the model asked "proceed?" instead of proposing is NOT solved by this change.
 - `tests/rag/vector_storage/test_qdrant_integration.py` now skips when an active alias exists (it used to repoint and delete the alias).
+
+## 2026-12-20 - Local model switching
+
+- Local-only `GET/POST /v1/dev/model` and `/model` in the terminal chat switch the running assistant between presets (`qwen`, `qwen-fast`, `haiku`, `sonnet`) by rebuilding the workflow from a copy of the settings; production composition is unchanged and the dev routes exist only when APP_ENV=local. Claude presets need ANTHROPIC_API_KEY on the server; the key is never returned. Run guide gained API-key steps and a plain explanation of thinking.

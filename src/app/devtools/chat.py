@@ -4,7 +4,8 @@
 
 Plain text is sent as a customer message. When the assistant proposes an action
 you are asked to confirm: /yes confirms the last proposal, /no drops it.
-/quit prints latency statistics for the session and exits. Nothing is stored
+/model lists the available models, /model <name> switches the running assistant
+(qwen, qwen-fast, haiku, sonnet). /quit prints latency statistics per model and exits. Nothing is stored
 and no secrets are printed.
 """
 
@@ -48,8 +49,24 @@ def main(argv: list[str] | None = None) -> int:
     identity = response.json()
     headers = {"Authorization": f"Bearer {identity['token']}"}
     conversation = f"term-{uuid.uuid4().hex[:12]}"
-    counter, pending, samples = 0, None, []
-    print(f"Signed in as {identity.get('name')} ({args.email}). /yes /no /quit")
+    counter, pending = 0, None
+    samples: dict[str, list[float]] = {}
+    current = {"label": "default"}
+
+    def refresh_model(show_list: bool = False) -> None:
+        try:
+            data = client.get("/v1/dev/model").json()
+        except (httpx.HTTPError, ValueError):
+            return
+        current["label"] = data.get("active_preset") or data.get("model") or "default"
+        print(f"  model: {data.get('provider')} / {data.get('model')}")
+        if show_list:
+            for item in data.get("presets", []):
+                mark = "" if item["available"] else "  (needs ANTHROPIC_API_KEY on the server)"
+                print(f"   {item['name']:<10} {item['description']}{mark}")
+
+    print(f"Signed in as {identity.get('name')} ({args.email}). /yes /no /model /quit")
+    refresh_model()
 
     def send(text: str, token: str | None = None) -> None:
         nonlocal counter, pending
@@ -64,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  [request failed: {type(exc).__name__}]")
             return
         elapsed = time.monotonic() - started
-        samples.append(elapsed)
+        samples.setdefault(current["label"], []).append(elapsed)
         if reply.status_code != 200:
             print(f"  [HTTP {reply.status_code}] {reply.text[:200]}  ({elapsed:.1f}s)")
             return
@@ -91,8 +108,23 @@ def main(argv: list[str] | None = None) -> int:
         if not line:
             continue
         if line == "/quit":
-            print(_stats(samples))
+            for label, values in samples.items():
+                print(f"{label:<10} {_stats(values)}")
+            if not samples:
+                print("no messages sent")
             return 0
+        if line == "/model" or line.startswith("/model "):
+            wanted = line[len("/model"):].strip()
+            if not wanted:
+                refresh_model(show_list=True)
+                continue
+            switched = client.post("/v1/dev/model", json={"preset": wanted})
+            if switched.status_code == 200:
+                pending = None
+                refresh_model()
+            else:
+                print(f"  could not switch: {switched.json().get('detail', switched.status_code)}")
+            continue
         if line == "/yes":
             if pending is None:
                 print("  nothing to confirm")

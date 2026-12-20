@@ -20,38 +20,44 @@ from app.workflow.support import SupportWorkflow
 settings = get_settings()
 
 
-def build_support_workflow(application: FastAPI) -> SupportWorkflow:
-    """Compose the support stack once. Performs no network I/O."""
+def build_support_workflow(application: FastAPI, runtime_settings=None) -> SupportWorkflow:
+    """Compose the support stack. Performs no network I/O.
+
+    ``runtime_settings`` lets the local-only model switcher rebuild the stack
+    with a different provider/model; production composition passes nothing.
+    """
+
+    cfg = runtime_settings or settings
 
     llm = LLMService(
-        build_llm_provider(settings),
-        retry_policy=RetryPolicy.from_settings(settings),
-        cost_calculator=CostCalculator(PricingTable.from_settings(settings)),
+        build_llm_provider(cfg),
+        retry_policy=RetryPolicy.from_settings(cfg),
+        cost_calculator=CostCalculator(PricingTable.from_settings(cfg)),
     )
     registry = build_registry(
         SessionLocal,
         application.state.retrieval_service,
-        context_max_chars=settings.context_max_chars,
+        context_max_chars=cfg.context_max_chars,
     )
     agent = SupportAgent(
         llm,
         registry,
         AgentConfig(
-            model=settings.llm_model,
-            max_steps=settings.agent_max_steps,
-            max_tool_calls=settings.agent_max_tool_calls,
-            time_budget_seconds=settings.agent_time_budget_seconds,
-            history_turns=settings.agent_history_turns,
-            history_chars=settings.agent_history_chars,
-            context_max_chars=settings.context_max_chars,
+            model=cfg.llm_model,
+            max_steps=cfg.agent_max_steps,
+            max_tool_calls=cfg.agent_max_tool_calls,
+            time_budget_seconds=cfg.agent_time_budget_seconds,
+            history_turns=cfg.agent_history_turns,
+            history_chars=cfg.agent_history_chars,
+            context_max_chars=cfg.context_max_chars,
         ),
     )
     return SupportWorkflow(
         session_factory=SessionLocal,
         agent=agent,
         registry=registry,
-        confirmation_ttl_seconds=settings.confirmation_ttl_seconds,
-        max_message_chars=settings.support_message_max_chars,
+        confirmation_ttl_seconds=cfg.confirmation_ttl_seconds,
+        max_message_chars=cfg.support_message_max_chars,
     )
 
 
@@ -68,6 +74,8 @@ async def lifespan(application: FastAPI):
         application.state.vector_store,
     )
     application.state.support_workflow = build_support_workflow(application)
+    application.state.workflow_builder = lambda runtime: build_support_workflow(application, runtime)
+    application.state.active_preset = None
     yield
 
 

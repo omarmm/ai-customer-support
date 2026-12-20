@@ -48,7 +48,7 @@ With the stack running and seeded (`APP_ENV=local`, `AUTH_SECRET` set):
 
     python -m app.devtools.chat --email alice@example.com
 
-Type a message. When the assistant proposes a refund, `/yes` confirms and `/no` drops it. `/quit` prints min/avg/p90/max response time for the session, which is the simplest way to compare models. Run it from the host with `python`, or inside the image with `docker compose run --rm --service-ports api python -m app.devtools.chat --url http://api:8000`.
+Type a message. `/model` lists the models and `/model qwen-fast`, `/model haiku`, `/model sonnet` switch the running assistant on the fly (local only). `/quit` prints response times per model. When the assistant proposes a refund, `/yes` confirms and `/no` drops it. `/quit` prints min/avg/p90/max response time for the session, which is the simplest way to compare models. Run it from the host with `python`, or inside the image with `docker compose run --rm --service-ports api python -m app.devtools.chat --url http://api:8000`.
 
 ## Using Claude as the provider
 
@@ -61,3 +61,14 @@ In `.env` (never commit it):
     LLM_MODEL=claude-sonnet-5-5        # or claude-haiku-5-5 for lower cost and latency
 
 Optional: `CLAUDE_MAX_TOKENS` (default 4096), `ANTHROPIC_BASE_URL`, and `LLM_PRICING` if you want cost tracking (add an entry for the model, same format as the example in `.env.example`). Restart the API after changing `.env`, then run the terminal chat and `python -m app.agent.evaluation` to compare against `qwen3:8b`. The key is held in a secret-safe field and is never logged or printed.
+
+### Get a Claude API key (about 3 minutes)
+
+1. Open https://platform.claude.com/settings/keys and sign in or create an account. This is the Claude Console, separate from claude.ai.
+2. Add a payment method or buy a few dollars of API credit (usage is billed per token, apart from any Claude subscription).
+3. Click Create key, name it, and copy it immediately. It starts with `sk-ant-` and is shown only once.
+4. Put it in `.env` as `ANTHROPIC_API_KEY=...` (never commit that file) and restart the API. Then `/model haiku` in the chat client works.
+
+### What "thinking" means
+
+Qwen3 thinks silently before it answers. That makes it slower, and it is the main reason one step can take many seconds. It is not related to tools: this project's tools are plain JSON actions the backend validates, so they work the same whether thinking is on or off. `OLLAMA_THINK=false` (or the `qwen-fast` preset) only skips the silent reasoning: faster, but the model may follow the "propose a refund" instruction less carefully. Compare `qwen` and `qwen-fast` with `python -m app.agent.evaluation` before choosing.

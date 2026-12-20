@@ -4,11 +4,21 @@ import pytest
 from app.devtools import chat
 
 
+MODEL_STATE = {"active_preset": "qwen", "provider": "ollama", "model": "qwen3:8b",
+               "presets": [{"name": "qwen", "description": "d", "available": True},
+                           {"name": "sonnet", "description": "d", "available": False}]}
+
+
 def make_transport(replies):
     seen = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
+        if request.url.path == "/v1/dev/model":
+            if request.method == "POST":
+                return httpx.Response(409, json={"detail": "ANTHROPIC_API_KEY is not set on the server."}) \
+                    if b"sonnet" in request.content else httpx.Response(200, json=MODEL_STATE)
+            return httpx.Response(200, json=MODEL_STATE)
         if request.url.path == "/v1/dev/token":
             return httpx.Response(200, json={"token": "t", "customer_id": 1, "name": "Alice"})
         return httpx.Response(200, json=replies.pop(0))
@@ -60,3 +70,12 @@ def test_unreachable_server_returns_error(monkeypatch, capsys):
     monkeypatch.setattr(chat.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(boom), **kw))
 
     assert chat.main([]) == 1
+
+
+def test_model_switch_and_per_model_stats(monkeypatch, capsys):
+    out, seen = run(monkeypatch, capsys, ["/model", "/model qwen", "hello", "/model sonnet", "/quit"],
+                    [reply("hi")])
+
+    assert "needs ANTHROPIC_API_KEY" in out          # unavailable preset is labelled
+    assert "could not switch: ANTHROPIC_API_KEY is not set" in out
+    assert out.count("qwen ") >= 1 and "1 requests" in out
