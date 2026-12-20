@@ -8,15 +8,15 @@
 [![Qdrant](https://img.shields.io/badge/Qdrant-vector%20search-DC244C)](https://qdrant.tech/)
 [![Ollama](https://img.shields.io/badge/Ollama-local%20inference-000000)](https://ollama.com/)
 [![Tests](https://img.shields.io/badge/tests-800%2B-brightgreen)](#testing)
-[![Status](https://img.shields.io/badge/status-active%20development-yellow)](#project-status)
+[![Status](https://img.shields.io/badge/status-working%20prototype-brightgreen)](#project-status)
 
 ## Overview
 
 AI Customer Support Backend is a production-oriented backend that explores a practical question: **how much of customer support can a language model handle without letting it become an unchecked authority over business data?**
 
-The intended flow is straightforward: the model reads natural-language requests, classifies intent, retrieves policy knowledge, and proposes actions. Authorization, refund eligibility, financial limits, order state, and data integrity remain in deterministic domain services and database constraints. The LLM is useful without being trusted.
+The flow: the model reads natural-language requests, retrieves policy knowledge with source citations, calls read-only tools on the customer's behalf, and proposes actions. Authorization, refund eligibility, financial limits, order state, and data integrity remain in deterministic domain services and database constraints. The LLM is useful without being trusted.
 
-The project is built in the open as a demonstration of production AI engineering: provider abstraction, strict structured outputs, a pinned and testable RAG pipeline, explicit trust boundaries, and a specification-driven development process.
+The project is built in the open as a demonstration of production AI engineering: provider abstraction (Ollama and Claude), strict structured outputs, a pinned and testable RAG pipeline, a bounded tool-using agent, explicit trust boundaries, and a specification-driven development process. It runs end to end: a customer can chat, get policy answers with sources, and request a refund that is only executed after an explicit confirmation.
 
 ## Design Principle
 
@@ -33,58 +33,54 @@ Business rules do not live in prompts. They live in code and are enforced inside
 
 ## Project Status
 
-This repository is under active development. The table below distinguishes what is implemented and verified from what is designed but not yet built.
+A working end-to-end prototype. The table separates what is built and verified from what is still open; the full checklist is in [`docs/project-status.md`](docs/project-status.md).
 
 | Area | Capability | Status |
 | --- | --- | --- |
-| Foundation | Typed configuration, FastAPI app, health check, Docker Compose, Alembic migrations | ✅ Implemented |
-| Domain | Customer, Order, and Refund persistence; refund authorization rules; row-level locking | ✅ Implemented |
-| LLM | Provider abstraction, Ollama adapter, structured outputs, prompt registry, retries, token/cost tracking | ✅ Implemented |
-| RAG | Knowledge document ingestion, token-aware chunking, batched embeddings | ✅ Implemented |
-| RAG | Qdrant storage, semantic retrieval, metadata filtering, context construction, source attribution | ⏳ Planned |
-| Tools | Order lookup, customer lookup, policy search, tool authorization and logging | ⏳ Planned |
-| Agent | Agent loop, tool selection, stop conditions, guardrails, evaluation | ⏳ Planned |
-| Workflow | End-to-end support workflows (order status, cancellations, refunds, policy questions) | ⏳ Planned |
-| Hardening | Structured logging, correlation IDs, metrics, rate limiting, idempotency | ⏳ Planned |
-| Providers | OpenAI adapter, provider comparison, cost comparison | ⏳ Planned |
+| Foundation | Typed configuration, FastAPI app, health check, Docker Compose, Alembic migrations | ✅ Done |
+| Domain | Customer, Order, Refund persistence; refund rules (amount, cumulative cap, 30-day window); row-level locking | ✅ Done |
+| LLM | Provider abstraction, Ollama and Claude providers, structured outputs, retries, token/cost tracking | ✅ Done |
+| RAG | Ingestion, token-aware chunking, embeddings, Qdrant generations with an atomically switched active alias, semantic retrieval with deadlines and bounded concurrency | ✅ Done |
+| RAG | Context construction with citations, retrieval evaluation (Recall@k, MRR, nDCG) | ✅ Done (starter dataset only) |
+| Tools | Ownership-enforced order, profile and policy tools; write tools can only propose | ✅ Done |
+| Agent | Bounded loop, guardrails (prompt-leak canary, unsupported-outcome guard, injection handling), scenario evaluation | ✅ Done |
+| Workflow | Support API, single-use hashed confirmation tokens, idempotent messages, refund gate | ✅ Done |
+| Developer experience | One-command start, demo page with live model switching, terminal chat with latency stats | ✅ Done |
+| Hardening | Production authentication, metrics, rate limiting, CI pipeline, load testing | ⏳ Open |
+| Providers | Recorded Ollama-vs-Claude comparison; OpenAI adapter | ⏳ Open |
 
 ## Architecture
 
-The target architecture is layered, with a visible trust boundary between AI-assisted components and deterministic business enforcement.
+The architecture is layered, with a visible trust boundary between AI-assisted components and deterministic business enforcement.
 
 ```mermaid
 flowchart LR
-    Client([Client]) --> API["FastAPI API"]
+    Client([Customer]) --> API["FastAPI<br/>bearer auth"]
+    API --> WF["Support workflow<br/>idempotency · confirmation gate"]
+    WF --> Agent["Agent loop<br/>bounded · guarded"]
 
-    API --> App["Application / Orchestration"]
-
-    subgraph AI["AI-assisted"]
-        LLM["LLM Service<br/>structured output · retries · cost"]
-        RAG["RAG Pipeline<br/>ingestion · chunking · embeddings"]
+    subgraph AI["AI-assisted (proposes)"]
+        Agent --> LLM["LLM service<br/>Ollama · Claude"]
+        Agent --> Tools["Tools<br/>ownership-checked"]
+        Tools --> RAG["Retrieval<br/>embeddings · Qdrant"]
     end
 
-    subgraph TRUST["Deterministic trust boundary"]
-        Domain["Domain Services<br/>business rules · authorization"]
-        DB[("PostgreSQL<br/>system of record")]
+    subgraph TRUST["Deterministic trust boundary (decides)"]
+        Tools --> Domain["Domain services<br/>refund rules · locking"]
+        WF --> Domain
+        Domain --> DB[("PostgreSQL<br/>system of record")]
     end
 
-    App --> LLM
-    App --> RAG
-    App --> Domain
-
-    LLM --> Ollama["Ollama<br/>(future: OpenAI)"]
-    RAG --> Ollama
-    RAG -.->|planned| Qdrant[("Qdrant")]
-
-    Domain --> DB
+    RAG --> Qdrant[("Qdrant<br/>generation + alias")]
+    LLM --> Models["Ollama / Claude API"]
 
     classDef ai fill:#eef6ff,stroke:#4a90d9,color:#1a1a1a
     classDef trust fill:#eefaf0,stroke:#2e8b57,color:#1a1a1a
-    class LLM,RAG,Ollama ai
+    class Agent,LLM,Tools,RAG,Models ai
     class Domain,DB trust
 ```
 
-**Implemented today:** the API, PostgreSQL domain model and refund rules, the provider-agnostic LLM service, and the ingestion → chunking → embeddings pipeline. The application/orchestration layer, Qdrant retrieval, tools, and the agent are the next milestones; the diagram shows the intended end state.
+**Implemented:** every box above. The agent can only *propose* a write; the workflow stores a hashed single-use token, asks the customer to confirm, and only then does the domain service authorize and apply the refund inside a transaction.
 
 ### Layers
 
@@ -97,16 +93,15 @@ flowchart LR
 | RAG | Document ingestion, chunking, embeddings, retrieval |
 | Infrastructure | SQLAlchemy sessions, Alembic migrations, centralized settings |
 
-### Target request lifecycle
+### Request lifecycle
 
-1. A customer message arrives at the API.
-2. The LLM service produces a strict, schema-validated intent analysis.
-3. Relevant policy passages are retrieved with source attribution.
-4. The model may *request* a backend action through a tool; it cannot execute one itself.
-5. Domain services authorize and apply the change under database constraints.
-6. The response is composed from authoritative backend data, not from generated assertions.
-
-Steps 3–6 are the target design; today only the intent-analysis and domain primitives exist.
+1. A customer message arrives with a bearer token; the customer identity comes from the token, never from the model.
+2. The workflow de-duplicates by message id and loads recent history.
+3. The agent loop asks the model for the next JSON action, within step, tool-call and time budgets.
+4. Tools run with the authenticated identity. Orders that belong to someone else look the same as missing ones. Policy answers carry source citations.
+5. A refund request becomes a *proposal*: the customer sees the amount and order and must confirm.
+6. On confirmation the single-use token is claimed atomically, and the domain service authorizes and applies the refund under database locking.
+7. The reply is checked before it is sent (no leaked prompt, no claim of an outcome no tool produced).
 
 ## Engineering Highlights
 
@@ -118,30 +113,45 @@ Steps 3–6 are the target design; today only the intent-analysis and domain pri
 - **Cost visibility.** Token usage and configurable per-model pricing are captured per LLM request, so cost can be measured rather than estimated.
 - **Explicit composition roots.** Services are constructed once at application startup from typed settings and exposed through application state. Configuration is centralized; services do not read the environment.
 - **Specification-driven development.** Every subsystem has an approved specification and task breakdown in [`specs/`](specs/) before implementation. The loop is specification → architecture → task → implementation → test → verification.
-- **Test depth.** 800+ tests across unit, integration, Docker, and opt-in live-provider conformance suites. The last recorded full regression run was **815 passed, 7 skipped**.
+- **Versioned vector index.** Each corpus build is an immutable Qdrant collection identified by a hash of the embedding configuration and chunk set; the active generation is switched atomically through an alias, and retrieval pins one generation per request and refuses an embedding-identity mismatch.
+- **Confirmation-gated writes.** Write tools cannot execute inside the agent loop. Confirmation tokens are stored only as hashes, are single-use, expire, and are bound to customer, conversation and exact arguments.
+- **Measured, not assumed.** Retrieval evaluation (Recall@k, MRR, nDCG) and an agent scenario suite (write gate, cross-customer access, refund window, injection, grounding) are part of the repo. An obedient fake model passes every authorization scenario, which shows the backend, not the prompt, enforces them.
+- **Test depth.** 1,300+ tests across unit, integration, Docker, and opt-in live-provider suites; the last owner-verified full regression was **1,325 passed, 14 skipped** (Qdrant integration: 290 passed).
 
 ## Repository Layout
 
 ```text
 .
 ├── src/app/
-│   ├── core/                 # Typed settings and application configuration
-│   ├── domain/               # Entities, exceptions, refund business rules
-│   ├── llm/                  # Provider abstraction, prompts, structured output,
-│   │                         # retries, cost tracking, Ollama adapter
-│   ├── rag/
-│   │   ├── ingestion/        # Discovery, loading, validation, metadata
-│   │   ├── chunking/         # Tokenizer adapter, boundary selection, service
-│   │   └── embeddings/       # Contracts, batching, retries, Ollama adapter
+│   ├── api/                  # Support endpoint, bearer auth, local demo page
+│   ├── workflow/             # Idempotent support workflow and confirmation gate
+│   ├── agent/                # Bounded agent loop, guardrails, scenario evaluation
+│   ├── tools/                # Tool registry and ownership-enforced V1 tools
+│   ├── domain/               # Entities and refund business rules
+│   ├── llm/                  # Provider abstraction, Ollama and Claude providers, cost
+│   ├── rag/                  # Ingestion, chunking, embeddings, vector storage,
+│   │                         # retrieval, context, indexing, evaluation
 │   ├── infrastructure/       # Database engine and session management
+│   ├── devtools/             # Seed data, terminal chat, model presets (local only)
 │   └── main.py               # FastAPI application and composition root
 ├── tests/                    # Unit, integration, and conformance tests
 ├── specs/                    # Approved specifications and project state
+├── knowledge/                # Sample policy corpus
+├── evaluation/               # Retrieval evaluation datasets
+├── scripts/dev-up.sh         # One-command local start
 ├── migrations/               # Alembic migration history
-├── assets/tokenizers/        # Pinned tokenizer asset for chunking
-├── docker-compose.yml        # API, PostgreSQL, and Qdrant
-└── Dockerfile
+└── docker-compose.yml        # API, PostgreSQL, and Qdrant
 ```
+
+## Quick Start
+
+```bash
+scripts/dev-up.sh          # fills .env, starts Docker, migrates, seeds, indexes
+# open http://localhost:8000/demo, sign in as alice@example.com,
+# pick a model from the dropdown and ask for a refund
+```
+
+The demo page and terminal chat (`python -m app.devtools.chat`) can switch between local Qwen and Claude at runtime. Claude needs an `ANTHROPIC_API_KEY` in `.env`. See [`docs/run-and-verify.md`](docs/run-and-verify.md).
 
 ## Getting Started
 
@@ -261,13 +271,13 @@ This project is developed specification-first. A subsystem is not implemented un
 | 1 | Foundation — project structure, configuration, PostgreSQL, Docker, tests | ✅ Complete |
 | 2 | Domain and business backend — orders, refunds, authorization | ✅ Complete |
 | 3 | LLM service — provider abstraction, structured output, retries, cost | ✅ Complete |
-| 4 | RAG — ingestion, chunking, embeddings, retrieval, evaluation | 🚧 In progress |
-| 5 | Tools — lookup, validation, authorization, execution logging | ⏳ Planned |
-| 6 | Agent — state, loop, tool selection, guardrails, evaluation | ⏳ Planned |
-| 7 | AI support workflow — LLM + RAG + tools + agent + business rules | ⏳ Planned |
-| 8 | Production hardening — logging, metrics, rate limiting, idempotency | ⏳ Planned |
-| 9 | External provider validation — OpenAI adapter, comparison, cost analysis | ⏳ Planned |
-| 10 | Portfolio and open source — documentation, examples, evaluation results | 🚧 In progress |
+| 4 | RAG — ingestion, chunking, embeddings, retrieval, context, evaluation | ✅ Complete (starter evaluation set) |
+| 5 | Tools — lookup, validation, authorization, execution logging | ✅ Complete |
+| 6 | Agent — loop, tool selection, guardrails, evaluation | ✅ Complete |
+| 7 | AI support workflow — LLM + RAG + tools + agent + business rules | ✅ Complete |
+| 8 | Production hardening — authentication, metrics, rate limiting, CI | ⏳ Open |
+| 9 | External provider validation — recorded model comparison, OpenAI adapter | 🚧 Claude adapter done; comparison open |
+| 10 | Portfolio and open source — documentation, demo, evaluation results | 🚧 In progress |
 
 ## Non-Goals
 

@@ -2660,3 +2660,7 @@ specification and acceptance criteria.
 ## 2026-12-20 - One-command local start
 
 - Owner's first local run failed because `.env.example` leaves `DATABASE_URL` and `OLLAMA_URL` empty (alembic/seed: unparsable URL; indexing: empty Ollama base URL). Added `scripts/dev-up.sh` (fills only empty values, generates `AUTH_SECRET`, builds, migrates, seeds, indexes) and Claude Code commands `/start`, `/compare-models`, `/smoke` plus `CLAUDE.md`. The `.env` step is tested; the Docker steps are NOT run here.
+
+## 2026-12-20 - README and status refresh
+
+- README status, architecture diagram, lifecycle, layout, quick start and roadmap brought in line with the implemented system (it still described Phases 4-7 as planned). Added `docs/project-status.md` (done/open tree, known limitations, CV description). Owner reported manual success with qwen-fast: refund confirmation, missing-order handling and refunding an eligible order. Claude models not yet tried by the owner.
