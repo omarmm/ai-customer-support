@@ -7,7 +7,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Qdrant](https://img.shields.io/badge/Qdrant-vector%20search-DC244C)](https://qdrant.tech/)
 [![Ollama](https://img.shields.io/badge/Ollama-local%20inference-000000)](https://ollama.com/)
-[![Tests](https://img.shields.io/badge/tests-800%2B-brightgreen)](#testing)
+[![Tests](https://img.shields.io/badge/tests-1300%2B-brightgreen)](#testing)
 [![CI](https://github.com/omarmm/ai-customer-support/actions/workflows/ci.yml/badge.svg)](https://github.com/omarmm/ai-customer-support/actions/workflows/ci.yml)
 [![Status](https://img.shields.io/badge/status-working%20prototype-brightgreen)](#project-status)
 
