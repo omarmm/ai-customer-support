@@ -1,0 +1,2 @@
+{"id": "sample-answerable", "query": "How long do I have to request a refund?", "relevant": [{"source_path": "refund-policy.md"}], "tags": ["sample"]}
+{"id": "sample-unanswerable", "query": "What is the capital of France?", "relevant": [], "tags": ["sample", "unanswerable"]}

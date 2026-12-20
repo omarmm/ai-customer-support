@@ -2010,3 +2010,601 @@ specification and acceptance criteria.
 - The approval changes only execution, verification, and merge sequencing. VS-GI-001 identity semantics, VS281-A–E scope/acceptance criteria, dependency order, fail-closed behavior, and separate per-task authorization remain unchanged.
 - VS281-A remains open and unverified pending task-scoped re-verification under the approved protocol. VS281-B–E are not authorized. Retrieval remains blocked until the final VS281-E integration gate and cumulative merge/closure are complete.
 - The approved documentation was merged to master through PR #14 (merge commit `d9621aaf2e8fc0f124cb90423d387d51fc6aca55`). No implementation task beyond VS281-A is authorized.
+## VS281-A — Implementation Handoff (2026-11-24)
+
+- **Task ID:** VS281-A — Identity contracts and active-generation resolution
+  contract.
+- **Approved specification reference:** `specs/rag/knowledge-vector-storage.md`,
+  Amendment VS-GI-001, especially §11.4–§11.6 and §11.9. Approved task
+  breakdown: `specs/rag/knowledge-vector-storage-tasks.md`, §8.2.
+- **Base ref / SHA (post-rebase):** `082be660e3267eb2243343614d3c27e32c84ef79`
+  (latest `origin/master`, including PR #14 and the finalized cumulative
+  protocol documentation). Pre-rebase base:
+  `2f55f240a12dc48372b4a1c7579a4aa596b2833e`.
+- **Implementation branch:** `feature/vs281-a-identity-contracts`.
+- **Prepared implementation commit (post-rebase):**
+  `8163b239195dc0da17793bb6f696ea7dc90acb32`
+  (`feat(rag): amend vector storage identity contracts for VS281-A`).
+  Pre-rebase commit: `1445243df3cacf0824082cd16e7bee182a3df2e6`.
+- **Rebased handoff commit:** `50b3dddb38078dc89a542576b5f3c5353973ba45`
+  (`docs(state): record VS281-A implementation handoff`, after rebase).
+- **Branch head:** this anchor-record commit on
+  `feature/vs281-a-identity-contracts`; exact SHA is reported in the final
+  verification report and is available as `HEAD`. Pre-rebase handoff commit was
+  `040734969fd65eef821a36b7f2561a68a45da703`.
+- **Handoff status:** Prepared only. Local `verify-task` verification is
+  PENDING and must be run by the owner before any merge. Nothing was merged;
+  VS281-B remains unauthorized.
+- **Changed files (prepared commit):**
+  `src/app/rag/vector_storage/contracts.py`,
+  `src/app/rag/vector_storage/__init__.py`,
+  `tests/rag/vector_storage/test_contracts.py`,
+  `tests/rag/vector_storage/test_errors.py`. This documentation-only
+  handoff record follows in a separate commit.
+- **Scope delivered:** `VerifyGenerationRequest`,
+  `GenerationVerificationResult`, and `GenerationInfo` now carry a required
+  `embedding_config_id` validated as exactly 64 lowercase hexadecimal
+  characters; required fields mean missing values fail closed. New frozen
+  `PinnedGenerationIdentity` carries the validated generation and embedding
+  identities for a future Retrieval invocation; `GenerationInfo.pinned_identity()`
+  derives it without search behavior. `VectorStore` gains the no-argument
+  `get_active_generation_info()` operation returning `GenerationInfo` with
+  `is_active=True`; its documented error contract reuses
+  `VECTOR_GENERATION_NOT_FOUND` for a missing alias/target and
+  `VECTOR_GENERATION_BUILD_FAILED` for malformed/invalid identity. New contracts
+  are exported through `app.rag.vector_storage`. No Qdrant SDK type appears in
+  application contracts.
+- **Tests and actual results:**
+  - Focused offline contract suite:
+    `docker run --rm --network none -v "$PWD:/app" -w /app
+    ai-customer-support-t280-verify:local python -m pytest -q
+    tests/rag/vector_storage/test_contracts.py
+    tests/rag/vector_storage/test_errors.py`
+    → **77 passed, exit 0** (final rerun after three in-scope new-test
+    assertion corrections; the first run was 3 failed, 74 passed).
+  - Full regression:
+    `docker run --rm --network ai-customer-support_default
+    --add-host host.docker.internal:host-gateway --env-file .env
+    -v "$PWD:/app" -w /app ai-customer-support-t280-verify:local
+    python -m pytest tests -q` with PostgreSQL and Qdrant healthy
+    → **14 failed, 1057 passed, 9 skipped, exit 1**. All 14 failures are in
+    `tests/rag/vector_storage/test_generation_lifecycle.py` and
+    `tests/rag/vector_storage/test_generation_management.py`: the existing
+    Qdrant adapter still constructs the amended DTOs without the new required
+    `embedding_config_id`, so construction fails and is normalized to
+    `VectorStoreServiceError`. This is the staged adapter work explicitly
+    reserved for VS281-C (verification identity/cache) and VS281-D (validated
+    GenerationInfo and active-alias resolution) and was deliberately not
+    changed under the VS281-A exclusions.
+  - `git diff --check` against the base → clean, exit 0.
+  - Scope review: `git status --short` was clean before the prepared commit;
+    the prepared diff touched only the four listed files. No approved
+    specification was modified, and no contradiction was discovered.
+- **Exclusions respected:** No Qdrant adapter change, no Qdrant I/O, no
+  collection creation/metadata/lifecycle change, no Retrieval or search
+  behavior, no production composition change, no unrelated refactor, no
+  VS281-B work, no merge, and no verification claim.
+- **Remaining work:** VS281-C and VS281-D must update the adapter to the
+  amended contracts before the full regression suite can pass. Local
+  `verify-task` is pending; PR/merge is not requested and must not occur until
+  owner-run verification passes and the owner explicitly requests it.
+
+
+## VS281-A — Task verification under approved cumulative protocol (2026-11-24)
+
+- **Governing protocol:** §8.8 of `specs/rag/knowledge-vector-storage-tasks.md`
+  and §7.5 of `specs/rag/knowledge-retrieval-tasks.md`, approved by the owner
+  on 2026-11-24 and present on `origin/master` at
+  `082be660e3267eb2243343614d3c27e32c84ef79`.
+- **Verified branch anchors:** `feature/vs281-a-identity-contracts`; base
+  `082be660e3267eb2243343614d3c27e32c84ef79`; prepared implementation commit
+  `8163b239195dc0da17793bb6f696ea7dc90acb32`; rebased handoff commit
+  `50b3dddb38078dc89a542576b5f3c5353973ba45`; anchor commit
+  `9cb46837ac4b4269be4bda9061ed0fd65e3302c1`.
+- **Focused offline contract tests:** `docker run --rm --network none -v "$PWD:/app" -w /app ai-customer-support-t280-verify:local python -m pytest -q tests/rag/vector_storage/test_contracts.py tests/rag/vector_storage/test_errors.py` → **77 passed in 0.07s, exit 0**.
+- **Scope review:** `git diff --name-status 082be66...HEAD -- src tests` shows
+  only `src/app/rag/vector_storage/contracts.py`,
+  `src/app/rag/vector_storage/__init__.py`,
+  `tests/rag/vector_storage/test_contracts.py`, and
+  `tests/rag/vector_storage/test_errors.py`. The rebased `src`/`tests` patch is
+  byte-identical to the pre-rebase patch (`diff` exit 0). No Qdrant adapter
+  change, no Qdrant I/O, no collection/lifecycle change, no Retrieval/search,
+  no production composition change, and no VS281-B–E implementation entered the
+  branch. No fallback/default embedding identity value was introduced (source
+  grep clean); required fields and the 64-lowercase-hex validation remain.
+- **`git diff --check`:** `git diff --check 082be66...HEAD` → exit 0, clean.
+- **Docker/runtime evidence:** verify image
+  `ai-customer-support-t280-verify:local` present
+  (`sha256:a8275cab5d3d82c3dfeb930c06968ea8b5065b98ef567266a4b10b3925497bf0`);
+  `docker compose config --quiet` exit 0; `docker compose up -d postgres qdrant`
+  exit 0; both containers reported `healthy` before the regression. Focused
+  suite used `--network none` to verify the offline boundary.
+- **Full regression (DIAGNOSTIC — RED, not green):**
+  `docker run --rm --network ai-customer-support_default --add-host host.docker.internal:host-gateway --env-file .env -v "$PWD:/app" -w /app ai-customer-support-t280-verify:local python -m pytest tests -q` → **14 failed, 1057 passed, 9 skipped in 19.08s, exit 1**.
+- **Deferred integration failures — every one proven to be an exclusively
+  downstream VS281 dependency gap (owner VS281-C, §8.4):**
+  - `tests/rag/vector_storage/test_generation_lifecycle.py::test_verify_generation_returns_result_only_for_matching_schema_and_count`
+  - `tests/rag/vector_storage/test_generation_lifecycle.py::test_verify_generation_rejects_missing_or_incompatible_generation[None-3]`
+  - `tests/rag/vector_storage/test_generation_lifecycle.py::test_verify_generation_rejects_missing_or_incompatible_generation[collection1-3]`
+  - `tests/rag/vector_storage/test_generation_lifecycle.py::test_verify_generation_rejects_missing_or_incompatible_generation[collection2-3]`
+  - `tests/rag/vector_storage/test_generation_lifecycle.py::test_verify_generation_rejects_missing_or_incompatible_generation[collection3-3]`
+  - `tests/rag/vector_storage/test_generation_lifecycle.py::test_first_activation_creates_the_fixed_alias_atomically`
+  - `tests/rag/vector_storage/test_generation_lifecycle.py::test_replacement_activation_atomically_retains_previous_generation`
+  - `tests/rag/vector_storage/test_generation_lifecycle.py::test_activation_reverifies_generation_before_alias_update`
+  - `tests/rag/vector_storage/test_generation_lifecycle.py::test_failed_atomic_alias_operation_preserves_previous_active_generation`
+  - `tests/rag/vector_storage/test_generation_lifecycle.py::test_lost_alias_response_is_reconciled_against_server_state`
+  - `tests/rag/vector_storage/test_generation_lifecycle.py::test_unconfirmed_alias_operation_without_state_change_is_not_success`
+  - `tests/rag/vector_storage/test_generation_lifecycle.py::test_upsert_invalidates_prior_verification_before_activation`
+  - Exact signature for all 12: `TypeError: VerifyGenerationRequest.__init__() missing 1 required positional argument: 'expected_point_count'`, from legacy two-argument call sites (`test_generation_lifecycle.py` lines 118, 150, 167, 185, 200, 216, 227, 238, 249) and the adapter's internal call at `qdrant_adapter.py:520`. VS281-C §8.4 owns supplying the validated embedding identity and updating verification/activation behavior and its adapter tests. The adapter also still constructs `GenerationVerificationResult` at `qdrant_adapter.py:464` without the new field, which VS281-C must resolve.
+- **Deferred integration failures — owner VS281-D, §8.5:**
+  - `tests/rag/vector_storage/test_generation_management.py::test_get_generation_info_returns_actual_metadata_and_exact_count`
+  - `tests/rag/vector_storage/test_generation_management.py::test_get_generation_info_marks_inactive_generation`
+  - Exact signature for both: `TypeError: GenerationInfo.__init__() missing 1 required positional argument: 'embedding_config_id'` at `src/app/rag/vector_storage/qdrant_adapter.py:671`, normalized to `app.rag.vector_storage.exceptions.VectorStoreServiceError: Qdrant request failed` at `qdrant_adapter.py:682`. VS281-D §8.5 owns returning `GenerationInfo.embedding_config_id` from validated collection metadata and implementing `get_active_generation_info()`.
+- **No unrelated regression failure:** all 14 failures are confined to the two
+  vector-storage adapter test modules named above (12 + 2); no other test in
+  the 1057 passed / 9 skipped failed.
+- **Verdict:** VS281-A **meets the amended task-verification criteria** of §8.8:
+  its own acceptance criteria and focused tests pass, scope is clean,
+  `git diff --check` passes, and every full-regression failure is demonstrated
+  to be an expected downstream dependency gap with an owning task. The full
+  regression remains **red** and is retained as evidence, not represented as a
+  passing result. No in-scope defect was found, so no fix was applied.
+- **Handoff status:** VS281-A is **task-verified under §8.8**. This supersedes
+  the earlier `PENDING` status above. The overall VS-GI-001 amendment and the
+  cumulative branch remain **open**; VS281-B–E remain unauthorized; VS281-E is
+  the final integration gate. No merge, PR, next task, or authorization was
+  performed.
+- **Final verification commit:** this commit (HEAD of
+  `feature/vs281-a-identity-contracts`; exact SHA in the final verification
+  report and available via `git rev-parse HEAD`).
+
+## VS281-B — Explicit implementation authorization (2026-11-24)
+
+- **Owner authorization:** The project owner explicitly authorized **VS281-B — Atomic collection metadata creation** on 2026-11-24. This authorization covers VS281-B only; it does not authorize VS281-C, VS281-D, or VS281-E.
+- **Governing specification and protocol:** Approved VS-GI-001 in `specs/rag/knowledge-vector-storage.md`; task scope in `specs/rag/knowledge-vector-storage-tasks.md` §8.3; cumulative implementation and verification protocol in §8.8.
+- **Prerequisite:** VS281-A is task-verified under §8.8. Its focused offline tests passed (77); the full regression remains diagnostic RED (14 failed, 1057 passed, 9 skipped), with all failures documented as downstream gaps owned by VS281-C (12) and VS281-D (2).
+- **Cumulative branch:** Continue only on `feature/vs281-a-identity-contracts`. The verified VS281-A handoff head before this authorization record is `d537cbe2f648397a4d29ced9ac30b9bca29e6a0b`. Preserve the A commits and create a distinct prepared implementation/handoff for B on this same branch.
+- **Authorized B scope:** Build the exact three-field collection metadata object from `CreateGenerationRequest`; pass it atomically in the same Qdrant collection-creation operation; preserve collection name, vector configuration, and payload-index behavior; add focused adapter tests for exact mapping, create failure, and absence of post-create metadata mutation.
+- **Explicit exclusions:** No metadata update/repair/backfill; no verification identity validation owned by C; no GenerationInfo or active-alias resolution owned by D; no Retrieval/search implementation; no task beyond B; no intermediate merge or PR.
+- **Execution state:** B is authorized but implementation has not yet been reported or verified. After B implementation, run its focused tests, record the full-regression diagnostic and classify only proven downstream failures under §8.8, review scope and `git diff --check`, prepare the B handoff, and STOP for owner review. Do not start C automatically.
+
+
+
+## VS281-B — Implementation Handoff (2026-11-24)
+
+- **Task ID:** VS281-B — Atomic collection metadata creation.
+- **Authorization:** Explicit owner authorization recorded on this cumulative
+  branch in `specs/project-state.md` (commit `6b10843`) and
+  `specs/rag/knowledge-vector-storage-tasks.md` (commit `9598bce`).
+- **Approved specification reference:** `specs/rag/knowledge-vector-storage.md`,
+  Amendment VS-GI-001 §11.2 and §11.3 (exact three-field collection metadata,
+  atomic creation, no post-create metadata write). Task scope:
+  `specs/rag/knowledge-vector-storage-tasks.md` §8.3; governing protocol §8.8.
+- **Cumulative branch:** `feature/vs281-a-identity-contracts`.
+- **Base / anchor:** authorization head
+  `9598bce397b961b8f2f831205f55357e26f734ef` (VS281-A verification head was
+  `d537cbe2f648397a4d29ced9ac30b9bca29e6a0b`; VS281-A remains present and
+  task-verified under §8.8).
+- **Prepared implementation commit:**
+  `99e3f52d1be3b63693445a54bba0a989a90b5a00`
+  (`feat(rag): add atomic collection identity metadata for VS281-B`).
+- **Handoff status:** Prepared only. Owner review and local `verify-task`
+  verification are **PENDING**. VS281-B is **not** marked task-verified by this
+  record; VS281-C, VS281-D, and VS281-E remain unauthorized. No merge or PR.
+- **Changed files (prepared commit):**
+  `src/app/rag/vector_storage/qdrant_adapter.py`,
+  `tests/rag/vector_storage/test_generation_build.py`. This
+  documentation-only handoff follows in a separate commit.
+- **Scope delivered:** `create_generation` now builds the exact three-field
+  metadata object from the validated `CreateGenerationRequest` —
+  `generation_id`, `embedding_config_id`, and `metadata_schema_version: "v1"` —
+  via the private `_generation_metadata()` helper and passes it as the `metadata`
+  argument of the same `client.create_collection(...)` call. Collection naming,
+  vector configuration, payload indexes, and normalized errors are unchanged.
+  No metadata update/repair/backfill path was added; invalid identity still
+  fails closed at contract construction, and non-application requests are
+  rejected before Qdrant I/O.
+- **Focused offline tests:**
+  `docker run --rm --network none -v "$PWD:/app" -w /app ai-customer-support-t280-verify:local python -m pytest -q tests/rag/vector_storage/test_generation_build.py tests/rag/vector_storage/test_contracts.py tests/rag/vector_storage/test_errors.py`
+  → **90 passed in 0.69s, exit 0** (after one in-scope test-variable correction:
+  the first run was 1 failed, 89 passed). New coverage: exact three-field
+  metadata mapping, successful atomic creation with no follow-up write,
+  invalid-identity rejection before Qdrant I/O, non-application request
+  rejection before Qdrant I/O, and no metadata write on create failure or
+  normalized transport failure.
+- **Full regression (DIAGNOSTIC — RED, not green):**
+  `docker run --rm --network ai-customer-support_default --add-host host.docker.internal:host-gateway --env-file .env -v "$PWD:/app" -w /app ai-customer-support-t280-verify:local python -m pytest tests -q`
+  with PostgreSQL and Qdrant healthy
+  → **14 failed, 1061 passed, 9 skipped in 19.05s, exit 1**. The passed count
+  increased from VS281-A's 1057 to 1061 (the four new B tests). The failing
+  test set and error signatures are byte-identical to VS281-A's verified
+  deferred failures; there is no new or unrelated regression.
+- **Deferred integration failures (unchanged from VS281-A, owned downstream):**
+  - **VS281-C (§8.4), 12 failures** in
+    `tests/rag/vector_storage/test_generation_lifecycle.py`:
+    `test_verify_generation_returns_result_only_for_matching_schema_and_count`,
+    `test_verify_generation_rejects_missing_or_incompatible_generation[None-3]`,
+    `[collection1-3]`, `[collection2-3]`, `[collection3-3]`,
+    `test_first_activation_creates_the_fixed_alias_atomically`,
+    `test_replacement_activation_atomically_retains_previous_generation`,
+    `test_activation_reverifies_generation_before_alias_update`,
+    `test_failed_atomic_alias_operation_preserves_previous_active_generation`,
+    `test_lost_alias_response_is_reconciled_against_server_state`,
+    `test_unconfirmed_alias_operation_without_state_change_is_not_success`,
+    `test_upsert_invalidates_prior_verification_before_activation`.
+    Signature: `TypeError: VerifyGenerationRequest.__init__() missing 1 required positional argument: 'expected_point_count'`.
+  - **VS281-D (§8.5), 2 failures** in
+    `tests/rag/vector_storage/test_generation_management.py`:
+    `test_get_generation_info_returns_actual_metadata_and_exact_count`,
+    `test_get_generation_info_marks_inactive_generation`.
+    Signature: `TypeError: GenerationInfo.__init__() missing 1 required positional argument: 'embedding_config_id'` at `qdrant_adapter.py:682`, normalized to `VectorStoreServiceError: Qdrant request failed`.
+- **Runtime evidence:** verify image
+  `ai-customer-support-t280-verify:local` present; `docker compose config --quiet`
+  exit 0; `docker compose up -d postgres qdrant` exit 0; both containers healthy
+  before regression. Temporary containers were removed afterward.
+- **`git diff --check`:** clean, exit 0 against the authorization head.
+- **Scope review:** the prepared commit touches only the adapter and its
+  focused build test module. No verification identity validation (C), no
+  `GenerationInfo`/active-alias work (D), no Retrieval/search, no unrelated
+  refactor, no metadata mutation API, and no fallback/default identity.
+- **Exclusions respected:** no C/D/E implementation, no merge, no PR, no master
+  update, and no claim of final amendment closure.
+- **Remaining work:** owner review, then local `verify-task` under §8.8. VS281-C
+  and VS281-D remain the only owners of the deferred full-regression failures.
+
+
+## VS281-B — Task verification under approved cumulative protocol (2026-11-24)
+
+- **Governing protocol:** §8.8 of `specs/rag/knowledge-vector-storage-tasks.md`
+  and §7.5 of `specs/rag/knowledge-retrieval-tasks.md`, approved 2026-11-24.
+- **Verified anchors:** branch `feature/vs281-a-identity-contracts`; base /
+  authorization head `9598bce397b961b8f2f831205f55357e26f734ef`; prepared
+  implementation commit `99e3f52d1be3b63693445a54bba0a989a90b5a00`; B handoff
+  commit `15639b44fada13668f49c331893688e7e2777712`. Fetched the exact branch;
+  local HEAD and `origin/` tip matched; working tree clean. Prepared commit is
+  an ancestor of HEAD.
+- **Focused offline tests:**
+  `docker run --rm --network none -v "$PWD:/app" -w /app ai-customer-support-t280-verify:local python -m pytest -q tests/rag/vector_storage/test_generation_build.py tests/rag/vector_storage/test_contracts.py tests/rag/vector_storage/test_errors.py`
+  → **90 passed in 1.02s, exit 0** (offline boundary verified with `--network none`).
+- **Scope review:** `git diff --name-status 9598bce...HEAD` shows only
+  `src/app/rag/vector_storage/qdrant_adapter.py`,
+  `tests/rag/vector_storage/test_generation_build.py`, and
+  `specs/project-state.md`. The only `create_collection(` call in the adapter
+  passes `metadata=_generation_metadata(request)`, producing exactly the three
+  approved fields. No metadata mutation/repair/backfill API exists (the only
+  other `update_*` call is the pre-existing alias update in activation). No
+  verification identity validation (C), no `GenerationInfo`/active-alias work
+  (D), no Retrieval/search, no unrelated refactor, and no fallback/default
+  identity. No secret-like content in the diff.
+- **`git diff --check`:** `git diff --check 9598bce...HEAD` → exit 0, clean.
+- **Docker/runtime evidence:** verify image
+  `ai-customer-support-t280-verify:local` present
+  (`sha256:a8275cab5d3d82c3dfeb930c06968ea8b5065b98ef567266a4b10b3925497bf0`);
+  `docker compose config --quiet` exit 0; `docker compose up -d postgres qdrant`
+  exit 0; both containers reported `healthy` before the regression. Temporary
+  containers were removed afterward.
+- **Full regression (DIAGNOSTIC — RED, not green):**
+  `docker run --rm --network ai-customer-support_default --add-host host.docker.internal:host-gateway --env-file .env -v "$PWD:/app" -w /app ai-customer-support-t280-verify:local python -m pytest tests -q`
+  → **14 failed, 1061 passed, 9 skipped in 16.84s, exit 1**.
+- **Deferred integration failures — every failure proven exclusively downstream
+  and byte-identical to VS281-A's verified deferred set (14 total):**
+  - **VS281-C (§8.4), 12 failures** in
+    `tests/rag/vector_storage/test_generation_lifecycle.py`:
+    `test_verify_generation_returns_result_only_for_matching_schema_and_count`;
+    `test_verify_generation_rejects_missing_or_incompatible_generation[None-3]`,
+    `[collection1-3]`, `[collection2-3]`, `[collection3-3]`;
+    `test_first_activation_creates_the_fixed_alias_atomically`;
+    `test_replacement_activation_atomically_retains_previous_generation`;
+    `test_activation_reverifies_generation_before_alias_update`;
+    `test_failed_atomic_alias_operation_preserves_previous_active_generation`;
+    `test_lost_alias_response_is_reconciled_against_server_state`;
+    `test_unconfirmed_alias_operation_without_state_change_is_not_success`;
+    `test_upsert_invalidates_prior_verification_before_activation`.
+    Signature: `TypeError: VerifyGenerationRequest.__init__() missing 1 required positional argument: 'expected_point_count'`.
+  - **VS281-D (§8.5), 2 failures** in
+    `tests/rag/vector_storage/test_generation_management.py`:
+    `test_get_generation_info_returns_actual_metadata_and_exact_count`,
+    `test_get_generation_info_marks_inactive_generation`.
+    Signature: `TypeError: GenerationInfo.__init__() missing 1 required positional argument: 'embedding_config_id'` at `qdrant_adapter.py:682`, normalized to `VectorStoreServiceError: Qdrant request failed`.
+  - A programmatic comparison of the VS281-A and VS281-B failure logs confirmed
+    the identical test set and identical signatures; no unrelated failure
+    exists, so no condition blocks VS281-B under §8.8.
+- **Verdict:** VS281-B **meets the amended task-verification criteria** of §8.8:
+  its own acceptance criteria and focused tests pass, scope is clean,
+  `git diff --check` passes, and every full-regression failure is demonstrated
+  to be an expected downstream dependency gap with an owning task. The full
+  regression remains **red** and is retained as evidence, never described as
+  green. No in-scope defect was found, so no fix was applied.
+- **Handoff status:** VS281-B is **task-verified under §8.8**; this supersedes
+  the earlier `PENDING` status above. The overall VS-GI-001 amendment and the
+  cumulative branch remain **open**; VS281-C, VS281-D, and VS281-E remain
+  unauthorized; VS281-E is the final integration gate. No merge, PR, or next
+  task was performed.
+- **Final verification commit:** this commit (HEAD of
+  `feature/vs281-a-identity-contracts`; exact SHA available via
+  `git rev-parse HEAD` and in the final verification report).
+
+
+## VS281-C — Explicit implementation authorization (2026-11-24)
+
+- **Owner authorization:** The project owner explicitly authorized VS281-C only in the conversation on 2026-11-24.
+- **Task:** VS281-C — Generation verification identity validation, exactly as defined in `specs/rag/knowledge-vector-storage-tasks.md` §8.4.
+- **Cumulative integration branch:** `feature/vs281-a-identity-contracts` (continue the existing branch; do not create a new branch).
+- **Prior verified task anchor:** VS281-B verification head `0004c14c50bfe8891b0a71b9da4bcbada1468d81`.
+- **Authorization head:** `c10fb17584f49321aa315a895448a3094c7be1a8` (the §8.7 gate update authorizing VS281-C only).
+- **Authorized scope:** Read and validate collection metadata during generation verification; compare stored generation ID and embedding config ID with the request; preserve existing dimension, Cosine distance, exact point-count, and verification-cache behavior only where valid under VS-GI-001; return `GenerationVerificationResult` with validated embedding identity; implement and test all §8.4 acceptance criteria.
+- **Explicit exclusions:** No VS281-D or VS281-E work, no Retrieval/search implementation, no metadata repair/update/backfill, no fallback/default identity, no PR, no merge, and no master update. Do not alter acceptance criteria or start another task.
+- **Execution rule:** Prepare the VS281-C implementation and handoff on the same cumulative branch, run focused offline tests and the diagnostic full regression as required by §8.8, record any downstream failures exactly, then STOP for owner review and local `verify-task`.
+
+
+## VS281-C — Implementation Handoff (2026-11-24)
+
+- **Task ID:** VS281-C — Generation Verification Identity Validation.
+- **Authorization:** Explicit owner authorization recorded on this cumulative
+  branch in `specs/project-state.md` (commit `f2cd687`) and
+  `specs/rag/knowledge-vector-storage-tasks.md` (commit `c10fb17`, §8.7). Only
+  VS281-C was authorized.
+- **Approved specification reference:** `specs/rag/knowledge-vector-storage.md`,
+  Amendment VS-GI-001 §§11.2, 11.4, 11.9 (collection metadata contract,
+  verification requirements, error behavior). Task scope:
+  `specs/rag/knowledge-vector-storage-tasks.md` §8.4; governing protocol §8.8.
+- **Cumulative branch:** `feature/vs281-a-identity-contracts`. No new branch,
+  PR, merge, or master update was created.
+- **Authorization base / head:** `f2cd687ef8303f605c07675d392e33254d04eeae`
+  (VS281-C authorization head; the VS281-B verified head
+  `0004c14c50bfe8891b0a71b9da4bcbada1468d81` remains present and task-verified
+  under §8.8). Working tree was clean and HEAD matched the authorization head
+  before implementation; the remote fetch was fast-forwarded to that head only.
+- **Prepared implementation commit:**
+  `bf2f37b135b963e36bdbd0c2f53062caa130223a`
+  (`feat(rag): validate generation identity metadata during verification`).
+- **Handoff commit:** this commit (HEAD of `feature/vs281-a-identity-contracts`
+  after this update; exact SHA via `git rev-parse HEAD` and in the final report).
+- **Files changed (implementation commit):**
+  - `src/app/rag/vector_storage/qdrant_adapter.py`
+  - `tests/rag/vector_storage/test_generation_lifecycle.py`
+  - `tests/rag/vector_storage/test_qdrant_integration.py`
+  - `specs/project-state.md` (this handoff record only, in the separate commit).
+- **Implementation summary:**
+  - `verify_generation()` now reads collection-level metadata from
+    `collection.config.metadata` (the location used by the pinned
+    `qdrant-client==1.20.0` typed response and real Qdrant REST response). It
+    requires exactly the three approved §11.2 fields, validates both IDs as 64
+    lowercase hex digits using the approved contracts pattern, requires schema
+    version `v1`, requires the stored generation ID and embedding config ID to
+    equal the request, and rejects every missing/malformed/incomplete/unsupported/
+    mismatched case as `VECTOR_GENERATION_BUILD_FAILED`. No identity is inferred
+    from collection names, point payloads, vector dimensions, or cached state.
+  - A genuinely missing collection (Qdrant HTTP 404 on `get_collection`) is
+    translated to `VECTOR_GENERATION_NOT_FOUND` before the build-failure
+    normalization; generic non-404 read failures retain the existing
+    `VECTOR_GENERATION_BUILD_FAILED` behavior.
+  - All existing vector dimension, Cosine distance, and exact `Count(exact=True)`
+    point-count checks are unchanged, including valid zero-point support.
+  - `GenerationVerificationResult` now carries the validated
+    `embedding_config_id`; the result is still returned only after every check
+    succeeds, never partially.
+  - The application-owned verification cache now stores the complete
+    `VerifyGenerationRequest` (generation ID, embedding config ID, expected
+    count) instead of a bare count. `activate_generation()` re-verification
+    reuses that exact cached request, so the previously verified embedding
+    identity cannot be dropped, defaulted, or replaced at activation time. The
+    activation precondition is unchanged, failed verification never populates
+    it, upserts/create still invalidate it, and no contract change was needed.
+- **Required scenario coverage (all 20):** focused lifecycle tests cover valid
+  metadata and matching identity; missing metadata; each missing field;
+  malformed generation/embedding digests; unsupported schema; stored generation
+  ID mismatch; stored embedding ID mismatch; valid and invalid zero-point
+  generations; exact count mismatch; vector dimension/distance failures;
+  genuine not-found; failed verification leaving no activation precondition;
+  failed activation re-verification preserving the active alias; validated
+  identity in the result; upsert invalidation; and activation re-verification
+  using the exact previously verified request (captured with a spy). Metadata
+  failures assert `VECTOR_GENERATION_BUILD_FAILED` plus no count call, no alias
+  operation, and no alias read; not-found asserts
+  `VECTOR_GENERATION_NOT_FOUND` and the same absence of side effects.
+- **Focused offline tests (exact commands and results):**
+  `docker run --rm --network none -v "$PWD:/app" -w /app ai-customer-support-t280-verify:local python -m pytest -q tests/rag/vector_storage/test_generation_lifecycle.py tests/rag/vector_storage/test_contracts.py tests/rag/vector_storage/test_generation_build.py tests/rag/vector_storage/test_errors.py tests/rag/vector_storage/test_qdrant_adapter.py tests/rag/vector_storage/test_qdrant_integration.py`
+  → **173 passed, 1 skipped in 0.76s, exit 0** (`--network none` verifies the
+  offline boundary; the skip is the opt-in Qdrant integration test).
+- **Additional real-client probe (diagnostic, not a test-suite change):** against
+  the healthy local Qdrant with `qdrant-client==1.20.0`, a 768-dim Cosine
+  collection with valid `config.metadata` verified successfully and returned the
+  validated embedding identity, while a collection with a mismatched stored
+  embedding ID was rejected with `VECTOR_GENERATION_BUILD_FAILED`. All temporary
+  probe collections were deleted afterward.
+- **Docker/runtime evidence:** `docker compose up -d postgres qdrant` exit 0;
+  both containers reported `healthy` before the regression. Temporary
+  containers were removed after verification.
+- **Full regression (DIAGNOSTIC — RED, not green):**
+  `docker run --rm --network ai-customer-support_default --add-host host.docker.internal:host-gateway --env-file .env -v "$PWD:/app" -w /app ai-customer-support-t280-verify:local python -m pytest tests -q`
+  → **2 failed, 1090 passed, 9 skipped in 18.89s, exit 1**.
+- **Remaining deferred failures (all owned by VS281-D §8.5, compared with the
+  verified VS281-B baseline):**
+  - `tests/rag/vector_storage/test_generation_management.py::test_get_generation_info_returns_actual_metadata_and_exact_count`
+  - `tests/rag/vector_storage/test_generation_management.py::test_get_generation_info_marks_inactive_generation`
+  - Both signatures are byte-identical to the VS281-B baseline:
+    `TypeError: GenerationInfo.__init__() missing 1 required positional argument: 'embedding_config_id'` → `VectorStoreServiceError: Qdrant request failed`.
+  - The VS281-B baseline had 14 failures; the 12 VS281-C-owned lifecycle
+    `VerifyGenerationRequest.__init__() missing 1 required positional argument: 'expected_point_count'` failures are now resolved. No new or unrelated
+    failure exists. The full regression remains red and is retained as evidence.
+- **Scope review against `f2cd687...`:** `git diff --name-status` shows only the
+  adapter and the two vector-storage test modules in the implementation commit.
+  No metadata update/repair/backfill/migration API exists; no fallback, default,
+  or inferred identity; no change to `get_generation_info`,
+  `get_active_generation_info`, `GenerationInfo`, or alias resolution (VS281-D);
+  no final integration/amendment closure (VS281-E); no Retrieval or search,
+  endpoint, or application API work; no unrelated refactor; no contract-semantics
+  change; no secret-like content in the diff.
+- **`git diff --check`:** `git diff --check f2cd687...` → exit 0, clean.
+- **Task status:** prepared/handoff pending owner verification. Do **not** claim
+  VS281-C is task-verified. The owner will run local `verify-task` separately.
+  VS281-D and VS281-E remain unauthorized; VS281-E is the final integration gate.
+
+
+## VS281-C — Task verification under approved cumulative protocol (2026-11-24)
+
+- **Governing protocol:** §8.8 of `specs/rag/knowledge-vector-storage-tasks.md`
+  and §7.5 of `specs/rag/knowledge-retrieval-tasks.md`, approved 2026-11-24.
+- **Verified anchors:** branch `feature/vs281-a-identity-contracts`; base /
+  authorization head `f2cd687ef8303f605c07675d392e33254d04eeae`; prepared
+  implementation commit `bf2f37b135b963e36bdbd0c2f53062caa130223a`; C handoff
+  commit `9ea7a734ff0d6f6cf8a6aa182c9cc33d31f88b20`. Fetched the exact branch;
+  local HEAD and `origin/` tip matched; working tree clean; prepared commit is
+  an ancestor of HEAD.
+- **Focused offline tests (re-run by verify-task):**
+  `docker run --rm --network none -v "$PWD:/app" -w /app ai-customer-support-t280-verify:local python -m pytest -q tests/rag/vector_storage/test_generation_lifecycle.py tests/rag/vector_storage/test_contracts.py tests/rag/vector_storage/test_generation_build.py tests/rag/vector_storage/test_errors.py tests/rag/vector_storage/test_qdrant_adapter.py tests/rag/vector_storage/test_qdrant_integration.py`
+  → **173 passed, 1 skipped in 0.77s, exit 0** (`--network none` confirms the
+  offline boundary; the lone skip is the opt-in Qdrant integration test).
+- **Scope review:** `git diff --name-status f2cd687...HEAD` shows only
+  `src/app/rag/vector_storage/qdrant_adapter.py`,
+  `tests/rag/vector_storage/test_generation_lifecycle.py`,
+  `tests/rag/vector_storage/test_qdrant_integration.py`, and this state file.
+  The production diff adds `config.metadata` validation (exact three §11.2
+  fields, both 64-lowercase-hex digests using the approved contracts pattern,
+  `v1` schema, stored generation/embedding ID equality), returns
+  `VECTOR_GENERATION_NOT_FOUND` for a genuine Qdrant 404 while other failures
+  still normalize to `VECTOR_GENERATION_BUILD_FAILED`, returns the validated
+  `embedding_config_id` in the result, and preserves identity through activation
+  by caching the complete approved `VerifyGenerationRequest` and re-verifying
+  with it. Existing dimension/Cosine/exact-count/zero-point/upsert-invalidation
+  behavior is unchanged. Negative checks found no metadata mutation/repair/
+  backfill/update API, no fallback/default/inferred identity, no VS281-D
+  `GenerationInfo`/active-alias resolution, no VS281-E closure, no Retrieval or
+  endpoint work, no contract-semantics change, and no secret-like content in the
+  diff.
+- **`git diff --check`:** `git diff --check f2cd687...HEAD` → exit 0, clean.
+- **Docker/runtime evidence:** verify image
+  `ai-customer-support-t280-verify:local` present
+  (`sha256:a8275cab5d3d82c3dfeb930c06968ea8b5065b98ef567266a4b10b3925497bf0`);
+  `docker compose config --quiet` exit 0; `docker compose up -d postgres qdrant`
+  exit 0; both containers reported `healthy` before the regression. Temporary
+  containers were removed afterward.
+- **Task-specific integration check (reproduced):** with the healthy local
+  Qdrant and pinned `qdrant-client==1.20.0`, a 768-dim Cosine zero-point
+  collection with valid `config.metadata` verified successfully and returned the
+  validated embedding identity; a collection with a mismatched stored embedding
+  ID was rejected with `VECTOR_GENERATION_BUILD_FAILED`. Both probe collections
+  were deleted afterward. This confirms metadata is read from
+  `collection.config.metadata`, the location used by the real Qdrant response.
+- **Full regression (DIAGNOSTIC — RED, not green):**
+  `docker run --rm --network ai-customer-support_default --add-host host.docker.internal:host-gateway --env-file .env -v "$PWD:/app" -w /app ai-customer-support-t280-verify:local python -m pytest tests -q`
+  → **2 failed, 1090 passed, 9 skipped in 16.82s, exit 1**.
+- **Deferred integration failures — every failure proven exclusively downstream
+  and byte-identical to the verified VS281-B baseline (14 failures):**
+  - `tests/rag/vector_storage/test_generation_management.py::test_get_generation_info_returns_actual_metadata_and_exact_count`
+  - `tests/rag/vector_storage/test_generation_management.py::test_get_generation_info_marks_inactive_generation`
+  - Both signatures:
+    `TypeError: GenerationInfo.__init__() missing 1 required positional argument: 'embedding_config_id'` → `VectorStoreServiceError: Qdrant request failed`; owner **VS281-D §8.5**.
+  - All 12 VS281-C-owned lifecycle failures from the baseline
+    (`TypeError: VerifyGenerationRequest.__init__() missing 1 required positional argument: 'expected_point_count'`) are resolved. A programmatic comparison
+    confirmed the remaining two are an exact subset of the baseline with
+    identical signatures; no unrelated regression exists. The full regression
+    remains red and is retained as evidence, never described as green.
+- **Verdict:** VS281-C **meets the amended task-verification criteria** of §8.8:
+  its own acceptance criteria and focused tests pass, scope is clean,
+  `git diff --check` passes, runtime/integration checks pass, and every
+  full-regression failure is a demonstrated expected downstream dependency gap
+  with an owning task. No in-scope defect was found, so no fix was applied.
+- **Handoff status:** VS281-C is **task-verified under §8.8**; this supersedes
+  the `prepared/handoff pending owner verification` status above. The overall
+  VS-GI-001 amendment and the cumulative branch remain **open**; VS281-D and
+  VS281-E remain unauthorized; VS281-E is the final integration gate. No merge,
+  PR, next task, or master update was performed.
+- **Final verification commit:** this commit (HEAD of
+  `feature/vs281-a-identity-contracts`; exact SHA available via
+  `git rev-parse HEAD` and in the final verification report).
+
+
+## VS281-D — Explicit Implementation Authorization (2026-12-05)
+
+- **Task:** VS281-D — Validated generation information and active resolution.
+- **Specification:** VS-GI-001 §11.5–§11.6; task breakdown `specs/rag/knowledge-vector-storage-tasks.md` §8.5.
+- **Authorization:** The project owner explicitly authorized VS281-D only, in-session on 2026-12-05.
+- **Explicit exclusions:** No merge to master, no VS281-E, no search/Retrieval/endpoint work, no metadata repair, no alias or collection mutation.
+
+## VS281-D — Implementation Handoff (2026-12-05)
+
+- **Base:** `feature/vs281-a-identity-contracts` at VS281-C task-verified head `e8ac457`.
+- **Scope delivered** (`src/app/rag/vector_storage/qdrant_adapter.py`, `tests/rag/vector_storage/test_generation_management.py`):
+  - Metadata validation is factored into `_stored_embedding_config_id`, shared by verification (behavior unchanged) and inspection.
+  - `get_generation_info` validates the full §11.2 metadata before returning and sources `embedding_config_id` only from it. Invalid identity raises `VECTOR_GENERATION_BUILD_FAILED`.
+  - New `get_active_generation_info()` reads `knowledge_vectors_active` once. An absent alias or missing target maps to `VECTOR_GENERATION_NOT_FOUND`. Malformed alias state or target name maps to `VECTOR_GENERATION_BUILD_FAILED`. It returns the validated snapshot with `is_active=True` and performs no mutation.
+  - Shared `_describe_generation` keeps alias-independent reads in one place so both operations apply identical fail-closed rules.
+  - Test fixture collections now carry valid §11.2 metadata. The earlier `config=None` inspection test now expects `VECTOR_GENERATION_BUILD_FAILED` per §11.5, a deliberate change to the expected error class for that case. New tests cover valid, zero-point, invalid/malformed metadata, absent alias, missing target, malformed target, single alias read, and no mutation.
+- **Focused results (offline venv, Python 3.13, `tests/rag/vector_storage/`):** 255 passed, 1 skipped (opt-in Qdrant integration test).
+- **Full regression (offline venv, `tests` excluding `tests/domain`):** 1097 passed, 9 skipped, 1 failed. The failure is `tests/llm/test_ollama_integration.py::test_ollama_real_integration`, which needs a live Ollama endpoint this environment lacks. It is environmental and not a VS281 downstream dependency.
+- **Not run in this environment:** `tests/domain` (requires PostgreSQL), Docker Compose, and Qdrant integration. Docker was not reachable.
+- **`git diff --check`:** clean.
+- **Status:** implementation handoff prepared; owner verification pending. VS281-D is NOT claimed task-verified. VS281-E remains unauthorized. No merge or PR was performed.
+
+## VS281-E — Owner authorization and implementation handoff (2026-12-17)
+
+- **Authorization:** The owner instructed in-session on 2026-12-17 to complete the remaining work in one pass and verify once. Treated as authorization for VS281-E only; Retrieval (T282–T288) stays blocked until the cumulative PR is merged by the owner (§8.8).
+- **Delivered:** `tests/rag/vector_storage/test_qdrant_identity_integration.py` (opt-in, `RUN_QDRANT_INTEGRATION=1`): exact metadata readable from Qdrant; verification and `GenerationInfo` expose the same identity; active resolution returns the pinned generation; zero-point generation; mismatched identity fails closed with the alias unchanged; legacy collection without metadata fails closed and is not modified; absent alias/generation map to NOT_FOUND. Tests skip rather than touch a pre-existing active alias.
+- **Offline results:** `tests` excluding `tests/domain`: 1097 passed, 14 skipped, 1 failed (`test_ollama_real_integration`, needs live Ollama). `git diff --check` clean.
+- **NOT RUN here:** the 5 new Qdrant integration tests (the sandbox could not start the pinned Qdrant v1.20.0 server; Docker unavailable), `tests/domain` (needs PostgreSQL), live Ollama test. **VS281-E is not closed** until the owner runs these.
+- **Owner run:** `docker compose up -d qdrant` then `RUN_QDRANT_INTEGRATION=1 QDRANT_URL=http://localhost:6333 pytest tests/rag/vector_storage/ && pytest tests`.
+
+## Owner blanket authorization and cumulative implementation record (2026-12-17)
+
+- **Authorization:** The owner instructed in-session on 2026-12-17: complete the whole project in one pass, add a Claude API provider, and verify once at the end. This is recorded as an explicit owner waiver of the per-task stop-and-authorize gate (§8.8 / §6) for the work below, and of the "no Retrieval before the VS281 merge" ordering, **on one cumulative branch only**. It does NOT waive: owner-run verification, owner approval of the PR, or any merge to master. Nothing below is task-verified until the owner runs the full verification.
+- **Branch:** `feature/vs281-a-identity-contracts` (cumulative). One commit per task.
+
+### Claude API provider (owner-requested addition)
+- `src/app/llm/providers/claude.py` (Messages API, `x-api-key`, `anthropic-version: 2023-06-01`), `factory.py` (`build_llm_provider`, fail-closed on unknown names), settings `anthropic_api_key`, `anthropic_base_url`, `claude_max_tokens`. 155 LLM tests pass offline. **Never run against the live API** (no key in the sandbox). Claude pricing is not configured; set `LLM_PRICING` to enable cost tracking.
+
+### T282 — Retrieval capacity sizing (recorded under the blanket authorization; review recommended)
+- Topology observed: one `uvicorn` process per container (`Dockerfile` CMD, no `--workers`), so effective deployment capacity = replicas × per-process values.
+- Chosen per-process values: `RETRIEVAL_MAX_CONCURRENCY=4` (bounds 1–32), `RETRIEVAL_QUEUE_CAPACITY=16` (bounds 0–128), `RETRIEVAL_MAX_QUERY_LENGTH=2000`. Rationale: query embedding goes to one local Ollama model and the search is a single indexed Qdrant call; 4 in flight keeps per-request latency inside the approved 5s/3s/10s budgets with a bounded backlog of 16. **These were not load-measured**; they are conservative defaults pending measurement.
+
+### T283–T287 — Retrieval implementation
+- T283/T285/T286: `src/app/rag/retrieval/` (contracts, error taxonomy R-16, `RetrievalService`, deadline 10s/5s/3s, bounded admission, metadata-only event R-17). Flow follows §18.3: one active-generation snapshot, identity check before search, pinned-generation search, all-or-nothing candidate validation.
+- T284: typed `VectorStore.search` + `QdrantClientAdapter.search` (`query_points`, server-side `MatchAny` filters, qdrant-client 1.20.0). The two guard tests that asserted the reserved `search` placeholder were updated to reflect T284.
+- T287: `RetrievalService` built once in `lifespan` (`app.state.retrieval_service`), no endpoint, no startup I/O.
+- Known simplifications: `retry_count` reports only query-embedding retries (storage retries are not surfaced by the store contract); generation resolution and search share one `vector_search_duration_ms`; a stage timeout before the overall deadline carries `TimeoutError` as the cause (no upstream-normalized error exists in that case); the sync store runs in `asyncio.to_thread`, so a timed-out search thread is abandoned, not killed, and is bounded by the Qdrant client's own timeout.
+- **Offline results:** `tests` excluding `tests/domain`: 1191 passed, 14 skipped, 1 failed (`test_ollama_real_integration`, needs live Ollama). `git diff --check` clean.
+
+### NOT done / NOT run
+- T288 (live Ollama + Qdrant retrieval conformance), VS281-E Qdrant integration tests, `tests/domain` (PostgreSQL): not runnable in this sandbox. Owner must run them.
+- Remaining roadmap with **no approved specification**: Phase 4 context construction / source attribution / evaluation / RAG failure handling, Phase 5 Tools, Phase 6 Agent, Phase 7 workflow. Per `specs/mission.md` these are spec-driven; they were not started.
+
+## Draft SDDs for remaining phases (2026-12-17)
+- Drafted, **not approved, no implementation authorized**: `specs/rag/knowledge-context-and-attribution.md`, `specs/rag/retrieval-evaluation.md`, `specs/tools/tools.md`, `specs/agent/agent.md`, `specs/workflow/support-workflow.md`.
+- Key finding: `RefundService.request_refund(order_id, amount)` performs no ownership check and the project has no end-customer authentication model. The Tools SDD makes a backend-supplied `CallerContext` plus ownership verification mandatory, and flags authentication as a blocking decision (Tools D1).
+- Each draft ends with a "Decisions needed" list with recommended defaults for owner approval.
+
+## 2026-12-17 - Owner approval of draft SDDs and implementation handoff (branch `feature/vs281-a-identity-contracts`)
+
+- Owner approved the five draft SDDs (context/attribution, retrieval-evaluation, tools, agent, workflow) with all recommended defaults. Statuses set to approved; implemented as below.
+- Implemented: Context builder (`rag/context`), Tools (`tools/`), Agent (`agent/`), Support workflow (`workflow/`, migration `a1b2c3d4e5f6`), API (`POST /v1/support/messages`, HMAC bearer auth), retrieval evaluation runner (`python -m app.rag.evaluation.retrieval`), Claude provider.
+- Simplifications and deviations:
+  - Auth is minimal HMAC dev-grade, not a production IdP (Tools D1). `POST /v1/dev/token` and `GET /demo` exist only when `APP_ENV=local`.
+  - Idempotency is at message level (unique customer/conversation/message id) plus single-use hashed confirmation tokens; no per-tool idempotency-key table. Replay of a proposal omits the token.
+  - The agent's unsupported-outcome-claim guard is a regex heuristic tuned to English phrasing.
+  - Retrieval limits (concurrency 4, queue 16) are not load-measured; `retry_count` counts embedding retries only.
+  - Agent live/scenario evaluation suite is not built. No labeled retrieval evaluation set exists yet (only a 2-line sample).
+- Bugs found by tests/smoke: refund tool lost writes without an explicit commit; agent double-neutralized context delimiters; workflow `_claim` returned an expired ORM row (DetachedInstanceError under production session settings). All fixed with regression coverage; the shared test session factory now uses production `expire_on_commit` semantics.
+- Verified here: full regression excluding `tests/domain` passes except the live-Ollama test; real-app smoke on SQLite with scripted LLM (token, list orders, refund proposal, confirm, refund row `requested`, `/demo` 200, no-auth 401).
+- NOT run here (owner must run): Qdrant integration tests, `tests/domain` on PostgreSQL, migration on PostgreSQL, live Ollama/Claude, docker compose, T288 live conformance. Owner verification is not waived. No merge to `master` without owner approval.
+- Run guide: `docs/run-and-verify.md`.
+
+## ACTIVE HANDOFF — Cumulative support-assistant implementation (2026-12-20) — VERIFIED
+
+- **Task ID:** SUPPORT-V1 — cumulative: VS281-D/E, Claude provider, T282–T287 Retrieval, Context/Attribution, Tools, Agent, Support Workflow, Support API, Retrieval Evaluation runner.
+- **Approved specification reference:** `specs/rag/knowledge-vector-storage.md` (VS-GI-001), `specs/rag/knowledge-context-and-attribution.md`, `specs/rag/retrieval-evaluation.md`, `specs/tools/tools.md`, `specs/agent/agent.md`, `specs/workflow/support-workflow.md` (all owner-approved with recommended defaults on 2026-12-17).
+- **Base ref / SHA:** `082be660e3267eb2243343614d3c27e32c84ef79` (`origin/master`).
+- **Implementation branch:** `feature/vs281-a-identity-contracts`.
+- **Prepared implementation commit:** `3f1dce952588725287c4b2338932042b45e03a83`.
+- **Handoff status:** Verified locally on 2026-12-20. Handoff closed after required evidence passed. Nothing merged.
+- **Verification evidence (actual):**
+  - Startup/context: `git status --short` clean before verification; on `feature/vs281-a-identity-contracts` at `5c4791d` (`docs(state): record cumulative SUPPORT-V1 active handoff`); prepared commit `3f1dce9` confirmed present and ancestor of HEAD; `git diff --check 082be66...HEAD` clean before the verification fix.
+  - Environment: Docker `29.2.1` / Compose `v5.0.2`; built `ai-customer-support-api:latest` and `ai-customer-support-qdrant:v1.20.0` from the handoff branch (`docker compose build api qdrant`, exit 0).
+  - Compose/runtime: `docker compose config` exit 0. `docker compose up -d postgres qdrant` healthy (PostgreSQL + Qdrant). Qdrant readiness: `GET http://localhost:6333/readyz` → HTTP 200 `all shards are ready`. Full `docker compose up -d` started API; `GET /health` → HTTP 200 `{"status":"ok"}`. `docker compose down` removed containers/network after smoke checks.
+  - Item 1 (Qdrant integration, as specified): `docker run --rm --network ai-customer-support_default -e RUN_QDRANT_INTEGRATION=1 -e QDRANT_URL=http://qdrant:6333 ai-customer-support-api:latest python -m pytest tests/rag/vector_storage/ -q` → `290 passed in 5.28s`, exit 0.
+  - Item 3 (PostgreSQL migration): `alembic upgrade head` on the Compose PostgreSQL applied `7605f11b364c -> a1b2c3d4e5f6` (exit 0); `alembic downgrade -1` (exit 0); `alembic upgrade head` re-applied (exit 0); `alembic current` reported `a1b2c3d4e5f6 (head)`.
+  - Item 2 (full regression): `docker run --rm --network ai-customer-support_default --add-host host.docker.internal:host-gateway --env-file .env ai-customer-support-api:latest python -m pytest tests -q` → `1325 passed, 14 skipped in 18.92s`, exit 0. Skips: 4 live-Ollama conformance (`RUN_LIVE_OLLAMA=1`), 4 ingestion permission fixtures (root bypasses), 5 VS281-E Qdrant identity integration tests and 1 Qdrant lifecycle integration test (skipped in this run because `RUN_QDRANT_INTEGRATION=1` was not set for the full-regression command; they passed in Item 1). `tests/llm/test_ollama_integration.py` passed (`1 passed`) against the reachable local Ollama.
+  - Item 4 (API/demo smoke): `python -m app.devtools.seed` (APP_ENV=local) → `Seeded: alice@example.com, bob@example.com`. `GET /demo` → HTTP 200. Dev token issued for `alice@example.com`. `POST /v1/support/messages` ("I want a refund for my latest order") returned a refund proposal for order #588 / 45.50 with `reason_code=CONFIRMATION_REQUIRED` and a pending confirmation token. No refund row existed before confirm. Confirming created refund row `#391 order_id=588 amount=45.50 status=requested`. Replaying the same confirmation token returned `reason_code=CONFIRMATION_INVALID` ("invalid or has expired") and did not create a duplicate refund row. Asking as Alice about Bob's order #590 returned "I couldn't find any order with ID 590..." (no ownership leak). Unauthenticated `POST /v1/support/messages` returned HTTP 401 `Missing bearer token`. For this smoke only, the API container was restarted with a temporary runtime `AUTH_SECRET` because `.env` did not contain `AUTH_SECRET`; `.env` was not modified.
+- **Defect found and fixed during verification (in scope):** `tests/rag/evaluation/test_retrieval_eval.py::test_shipped_sample_dataset_loads` failed in the built image (`FileNotFoundError: /app/evaluation/retrieval/sample.jsonl`) because `Dockerfile` did not copy `evaluation/`. Fixed by adding `COPY evaluation ./evaluation` to `Dockerfile` (commit `b19e2e7`, `fix(docker): include evaluation dataset in image`). After rebuild, `pytest tests/rag/evaluation/test_retrieval_eval.py -q` → `10 passed`; full regression reran to `1325 passed, 14 skipped`.
+- **Not run / blockers:** No live Claude API call was made (no API key in environment). `python -m app.rag.evaluation.retrieval evaluation/retrieval/sample.jsonl` was not executed end-to-end against live services (no labeled real corpus; CLI help/load path is covered by tests). Retrieval capacity values remain conservative/unload-measured as recorded. The manual refund smoke used the local Ollama model available in this environment; behavior is LLM-dependent.
+- **Remaining work:** Owner review/approval and any explicit merge decision remain owner actions. Retrieval quality evaluation still needs a labeled corpus. Production auth/IdP hardening remains out of scope of this handoff. No next task was started.

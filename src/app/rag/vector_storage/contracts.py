@@ -200,16 +200,19 @@ class UpsertPointsResult:
 @dataclass(frozen=True)
 class VerifyGenerationRequest:
     generation_id: str
+    embedding_config_id: str
     expected_point_count: int
 
     def __post_init__(self) -> None:
         _require_generation_id(self.generation_id)
+        _require_generation_id(self.embedding_config_id, "embedding_config_id")
         _require_non_negative_int(self.expected_point_count, "expected_point_count")
 
 
 @dataclass(frozen=True)
 class GenerationVerificationResult:
     generation_id: str
+    embedding_config_id: str
     expected_point_count: int
     actual_point_count: int
     vector_size: int
@@ -217,6 +220,7 @@ class GenerationVerificationResult:
 
     def __post_init__(self) -> None:
         _require_generation_id(self.generation_id)
+        _require_generation_id(self.embedding_config_id, "embedding_config_id")
         _require_non_negative_int(self.expected_point_count, "expected_point_count")
         _require_non_negative_int(self.actual_point_count, "actual_point_count")
         _require_int(self.vector_size, "vector_size")
@@ -259,8 +263,21 @@ class GetGenerationInfoRequest:
 
 
 @dataclass(frozen=True)
+class PinnedGenerationIdentity:
+    """Immutable identity a retrieval invocation pins after active resolution."""
+
+    generation_id: str
+    embedding_config_id: str
+
+    def __post_init__(self) -> None:
+        _require_generation_id(self.generation_id)
+        _require_generation_id(self.embedding_config_id, "embedding_config_id")
+
+
+@dataclass(frozen=True)
 class GenerationInfo:
     generation_id: str
+    embedding_config_id: str
     collection_name: str
     point_count: int
     vector_size: int
@@ -269,6 +286,7 @@ class GenerationInfo:
 
     def __post_init__(self) -> None:
         _require_generation_id(self.generation_id)
+        _require_generation_id(self.embedding_config_id, "embedding_config_id")
         expected_name = f"knowledge_vectors_g_{self.generation_id}"
         if self.collection_name != expected_name:
             raise ValueError("collection_name does not match generation_id")
@@ -279,6 +297,10 @@ class GenerationInfo:
         _require_non_empty_string(self.distance, "distance")
         if not isinstance(self.is_active, bool):
             raise ValueError("is_active must be a boolean")
+
+    def pinned_identity(self) -> PinnedGenerationIdentity:
+        """Return the immutable generation identity used to pin a later search."""
+        return PinnedGenerationIdentity(self.generation_id, self.embedding_config_id)
 
 
 @dataclass(frozen=True)
@@ -303,6 +325,119 @@ class GenerationDeletionResult:
             raise ValueError("deleted must be True for a successful result")
 
 
+MAX_SEARCH_LIMIT = 20
+MAX_SEARCH_FILTER_FIELDS = 5
+MAX_SEARCH_FILTER_VALUES = 20
+SEARCH_FILTER_FIELDS = (
+    "document_id",
+    "source_path",
+    "format",
+    "chunking_config_id",
+    "embedding_config_id",
+)
+CANDIDATE_PAYLOAD_FIELDS = PAYLOAD_FIELDS | {"generation_id"}
+
+
+@dataclass(frozen=True)
+class SearchPointsRequest:
+    """Typed dense search against one pinned, concrete generation.
+
+    The caller supplies only the trusted generation ID; the adapter derives the
+    collection name. Filters are exact-match with OR inside a field and AND
+    across fields, limited to the approved allowlist.
+    """
+
+    generation_id: str
+    vector: tuple[float, ...]
+    limit: int = 5
+    filters: Mapping[str, tuple[str, ...]] | None = None
+
+    def __post_init__(self) -> None:
+        _require_generation_id(self.generation_id)
+        if isinstance(self.vector, (str, bytes, bytearray)):
+            raise ValueError("vector must be a sequence of finite numbers")
+        try:
+            vector = tuple(self.vector)
+        except TypeError:
+            raise ValueError("vector must be a sequence of finite numbers") from None
+        if len(vector) != VECTOR_DIMENSION:
+            raise ValueError(f"vector must contain exactly {VECTOR_DIMENSION} values")
+        for index, value in enumerate(vector):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(f"vector[{index}] must be a finite number")
+            if not math.isfinite(value):
+                raise ValueError(f"vector[{index}] must be finite")
+        object.__setattr__(self, "vector", tuple(float(v) for v in vector))
+
+        _require_int(self.limit, "limit")
+        if not 1 <= self.limit <= MAX_SEARCH_LIMIT:
+            raise ValueError(f"limit must be between 1 and {MAX_SEARCH_LIMIT}")
+
+        if self.filters is not None:
+            if not isinstance(self.filters, Mapping):
+                raise ValueError("filters must be a mapping")
+            if not self.filters:
+                raise ValueError("filters must not be empty")
+            if len(self.filters) > MAX_SEARCH_FILTER_FIELDS:
+                raise ValueError("too many filter fields")
+            normalized: dict[str, tuple[str, ...]] = {}
+            for field, values in self.filters.items():
+                if field not in SEARCH_FILTER_FIELDS:
+                    raise ValueError("unsupported filter field")
+                if isinstance(values, (str, bytes)) or not isinstance(
+                    values, (tuple, list)
+                ):
+                    raise ValueError("filter values must be a sequence of strings")
+                if not values or len(values) > MAX_SEARCH_FILTER_VALUES:
+                    raise ValueError("filter value count is out of range")
+                for value in values:
+                    _require_non_empty_string(value, f"filters.{field}")
+                normalized[field] = tuple(dict.fromkeys(values))
+            object.__setattr__(self, "filters", MappingProxyType(normalized))
+
+
+@dataclass(frozen=True)
+class SearchCandidate:
+    """One scored chunk with its complete validated stored payload."""
+
+    payload: Mapping[str, object]
+    score: float
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.payload, Mapping):
+            raise ValueError("payload must be a mapping")
+        if set(self.payload) != CANDIDATE_PAYLOAD_FIELDS:
+            raise ValueError("candidate payload fields do not match the contract")
+        chunk_id = self.payload.get("chunk_id")
+        _require_non_empty_string(chunk_id, "payload.chunk_id")
+        base = {k: v for k, v in self.payload.items() if k != "generation_id"}
+        _validate_payload(base, chunk_id)
+        _require_generation_id(self.payload["generation_id"], "payload.generation_id")
+        if (
+            isinstance(self.score, bool)
+            or not isinstance(self.score, (int, float))
+            or not math.isfinite(self.score)
+        ):
+            raise ValueError("score must be a finite number")
+        object.__setattr__(self, "score", float(self.score))
+        object.__setattr__(self, "payload", MappingProxyType(dict(self.payload)))
+
+
+@dataclass(frozen=True)
+class SearchPointsResult:
+    """Ordered candidates (store order preserved) from one pinned generation."""
+
+    generation_id: str
+    candidates: tuple[SearchCandidate, ...]
+
+    def __post_init__(self) -> None:
+        _require_generation_id(self.generation_id)
+        candidates = tuple(self.candidates)
+        if not all(isinstance(item, SearchCandidate) for item in candidates):
+            raise ValueError("candidates must be SearchCandidate values")
+        object.__setattr__(self, "candidates", candidates)
+
+
 class VectorStore(Protocol):
     """Application-owned storage port; search semantics belong to Retrieval SDD."""
 
@@ -318,10 +453,27 @@ class VectorStore(Protocol):
         self, request: ActivateGenerationRequest
     ) -> GenerationActivationResult: ...
 
-    def search(self, request: object) -> object:
-        """Reserved interface only; do not implement retrieval behavior."""
+    def search(self, request: SearchPointsRequest) -> SearchPointsResult:
+        """Dense Cosine search of one pinned generation, with optional filters.
+
+        Searches the concrete generation named by the request (never an alias
+        or caller-chosen collection) and mutates nothing. A missing generation
+        raises ``VECTOR_GENERATION_NOT_FOUND``; a malformed stored payload or
+        score raises ``VECTOR_STORE_INVALID_DATA``. Empty results are success.
+        """
         ...
 
     def get_generation_info(self, request: GetGenerationInfoRequest) -> GenerationInfo: ...
+
+    def get_active_generation_info(self) -> GenerationInfo:
+        """Resolve ``knowledge_vectors_active`` to one validated snapshot.
+
+        The result is the complete :class:`GenerationInfo` with ``is_active``
+        True. A missing alias or target raises ``VECTOR_GENERATION_NOT_FOUND``;
+        malformed alias state or invalid identity raises
+        ``VECTOR_GENERATION_BUILD_FAILED``. This contract performs no metadata
+        repair, alias mutation, or collection mutation.
+        """
+        ...
 
     def delete_generation(self, request: DeleteGenerationRequest) -> GenerationDeletionResult: ...

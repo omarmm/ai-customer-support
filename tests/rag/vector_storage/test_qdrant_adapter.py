@@ -210,8 +210,8 @@ def test_adapter_implements_only_the_authorized_generation_lifecycle_operations(
     ):
         assert hasattr(QdrantClientAdapter, name)
 
-    for name in ("search",):
-        assert not hasattr(QdrantClientAdapter, name)
+    # T284 (Retrieval) authorizes the typed ``search`` operation.
+    assert hasattr(QdrantClientAdapter, "search")
 
 
 @pytest.mark.parametrize("status_code", [500, 502, 503, 599])

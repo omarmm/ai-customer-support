@@ -10,6 +10,7 @@ COPY src ./src
 COPY tests ./tests
 COPY alembic.ini .
 COPY migrations ./migrations
+COPY evaluation ./evaluation
 COPY .env.example .
 
 # Pinned tokenizer asset required by the chunking adapter at runtime.

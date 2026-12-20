@@ -15,6 +15,7 @@ from app.rag.vector_storage.contracts import (
 )
 from app.rag.vector_storage.exceptions import (
     VectorGenerationActiveDeleteRejected,
+    VectorGenerationBuildFailed,
     VectorGenerationNotFound,
     VectorStoreServiceError,
     VectorStoreUnavailable,
@@ -24,16 +25,35 @@ from app.rag.vector_storage.retry import QdrantRetryPolicy
 
 GENERATION_ID = "a" * 64
 OTHER_GENERATION_ID = "b" * 64
+EMBEDDING_CONFIG_ID = "c" * 64
 COLLECTION = f"knowledge_vectors_g_{GENERATION_ID}"
 OTHER_COLLECTION = f"knowledge_vectors_g_{OTHER_GENERATION_ID}"
 
 
-def collection(*, size=VECTOR_DIMENSION, distance=models.Distance.COSINE):
+def valid_metadata(
+    *,
+    generation_id=GENERATION_ID,
+    embedding_config_id=EMBEDDING_CONFIG_ID,
+):
+    return {
+        "generation_id": generation_id,
+        "embedding_config_id": embedding_config_id,
+        "metadata_schema_version": "v1",
+    }
+
+
+def collection(
+    *,
+    size=VECTOR_DIMENSION,
+    distance=models.Distance.COSINE,
+    metadata=None,
+):
     return SimpleNamespace(
         config=SimpleNamespace(
             params=SimpleNamespace(
                 vectors=models.VectorParams(size=size, distance=distance)
-            )
+            ),
+            metadata=valid_metadata() if metadata is None else metadata,
         )
     )
 
@@ -165,14 +185,142 @@ def test_get_generation_info_normalizes_exact_count_failure():
     assert isinstance(caught.value.__cause__, httpx.ConnectError)
 
 
-def test_get_generation_info_rejects_invalid_qdrant_metadata():
-    client = FakeQdrantClient()
-    client.collections[COLLECTION] = SimpleNamespace(config=None)
+def test_get_generation_info_returns_validated_embedding_identity():
+    client = FakeQdrantClient(aliases={ACTIVE_GENERATION_ALIAS: COLLECTION})
 
-    with pytest.raises(VectorStoreServiceError):
+    result = make_adapter(client).get_generation_info(
+        GetGenerationInfoRequest(GENERATION_ID)
+    )
+
+    assert result.embedding_config_id == EMBEDDING_CONFIG_ID
+    assert result.point_count == 7
+
+
+def test_get_generation_info_accepts_zero_point_generation():
+    client = FakeQdrantClient(exact_count=0, aliases={})
+
+    result = make_adapter(client).get_generation_info(
+        GetGenerationInfoRequest(GENERATION_ID)
+    )
+
+    assert result.point_count == 0
+    assert result.embedding_config_id == EMBEDDING_CONFIG_ID
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        None,
+        {"generation_id": GENERATION_ID, "embedding_config_id": EMBEDDING_CONFIG_ID},
+        {**valid_metadata(), "extra": "value"},
+        valid_metadata(embedding_config_id="C" * 64),
+        valid_metadata(embedding_config_id="short"),
+        valid_metadata(generation_id=OTHER_GENERATION_ID),
+        {**valid_metadata(), "metadata_schema_version": "v2"},
+    ],
+)
+def test_get_generation_info_fails_closed_on_invalid_identity_metadata(metadata):
+    client = FakeQdrantClient()
+    client.collections[COLLECTION] = SimpleNamespace(
+        config=SimpleNamespace(
+            params=SimpleNamespace(
+                vectors=models.VectorParams(
+                    size=VECTOR_DIMENSION, distance=models.Distance.COSINE
+                )
+            ),
+            metadata=metadata,
+        )
+    )
+
+    with pytest.raises(VectorGenerationBuildFailed) as caught:
         make_adapter(client).get_generation_info(
             GetGenerationInfoRequest(GENERATION_ID)
         )
+
+    assert caught.value.code == "VECTOR_GENERATION_BUILD_FAILED"
+    assert client.count_calls == []
+
+
+def test_get_generation_info_rejects_missing_config_as_build_failure():
+    client = FakeQdrantClient()
+    client.collections[COLLECTION] = SimpleNamespace(config=None)
+
+    with pytest.raises(VectorGenerationBuildFailed):
+        make_adapter(client).get_generation_info(
+            GetGenerationInfoRequest(GENERATION_ID)
+        )
+
+
+def test_get_active_generation_info_resolves_alias_to_pinned_snapshot():
+    client = FakeQdrantClient(aliases={ACTIVE_GENERATION_ALIAS: COLLECTION})
+
+    result = make_adapter(client).get_active_generation_info()
+
+    assert result.generation_id == GENERATION_ID
+    assert result.embedding_config_id == EMBEDDING_CONFIG_ID
+    assert result.collection_name == COLLECTION
+    assert result.point_count == 7
+    assert result.is_active is True
+    # The alias is read exactly once so the snapshot cannot mix two alias reads.
+    assert client.get_aliases_calls == 1
+
+
+def test_get_active_generation_info_maps_absent_alias_to_not_found():
+    client = FakeQdrantClient(aliases={})
+
+    with pytest.raises(VectorGenerationNotFound) as caught:
+        make_adapter(client).get_active_generation_info()
+
+    assert caught.value.code == "VECTOR_GENERATION_NOT_FOUND"
+    assert client.get_collection_calls == []
+
+
+def test_get_active_generation_info_maps_missing_target_to_not_found():
+    client = FakeQdrantClient(
+        collections={},
+        aliases={ACTIVE_GENERATION_ALIAS: COLLECTION},
+    )
+
+    with pytest.raises(VectorGenerationNotFound):
+        make_adapter(client).get_active_generation_info()
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "knowledge_vectors_g_" + "A" * 64,
+        "knowledge_vectors_g_" + "a" * 63,
+        "knowledge_vectors_other_" + GENERATION_ID,
+        "knowledge_vectors_g_" + GENERATION_ID + "/extra",
+    ],
+)
+def test_get_active_generation_info_fails_closed_on_malformed_target(target):
+    client = FakeQdrantClient(aliases={ACTIVE_GENERATION_ALIAS: target})
+
+    with pytest.raises(VectorGenerationBuildFailed) as caught:
+        make_adapter(client).get_active_generation_info()
+
+    assert caught.value.code == "VECTOR_GENERATION_BUILD_FAILED"
+    assert client.get_collection_calls == []
+
+
+def test_get_active_generation_info_fails_closed_on_invalid_metadata():
+    client = FakeQdrantClient(aliases={ACTIVE_GENERATION_ALIAS: COLLECTION})
+    client.collections[COLLECTION] = collection(
+        metadata=valid_metadata(embedding_config_id="not-a-digest")
+    )
+
+    with pytest.raises(VectorGenerationBuildFailed):
+        make_adapter(client).get_active_generation_info()
+
+
+def test_get_active_generation_info_does_not_mutate_alias_or_collections():
+    client = FakeQdrantClient(aliases={ACTIVE_GENERATION_ALIAS: COLLECTION})
+
+    make_adapter(client).get_active_generation_info()
+
+    assert client.aliases == {ACTIVE_GENERATION_ALIAS: COLLECTION}
+    assert client.delete_calls == []
 
 
 def test_delete_generation_rejects_missing_collection_without_delete():
