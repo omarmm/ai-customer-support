@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import logging
 import re
 import secrets
 import time
@@ -29,6 +30,8 @@ from app.rag.context.builder import (
     resolve_citations,
 )
 from app.tools.base import CallerContext, ToolRegistry, ToolResult
+
+_log = logging.getLogger(__name__)
 
 FALLBACK_MESSAGE = (
     "I'm sorry, I couldn't complete that right now. "
@@ -109,6 +112,7 @@ class AgentOutcome:
 @dataclass
 class _Run:
     scratch: list[str] = field(default_factory=list)
+    corrected: bool = False
     blocks: dict[str, ContextBlock] = field(default_factory=dict)
     seen_calls: set[str] = field(default_factory=set)
     steps: int = 0
@@ -267,7 +271,10 @@ class SupportAgent:
                         metadata={"correlation_id": caller.correlation_id},
                     )
                 )
-            except LLMError:
+            except LLMError as exc:
+                # Error class only: never log prompts, replies or secrets.
+                _log.warning("agent LLM call failed: %s", type(exc).__name__,
+                             extra={"correlation_id": caller.correlation_id})
                 return self._fallback(run, "LLM_ERROR")
 
             if response.usage and response.usage.total_tokens:
@@ -279,6 +286,16 @@ class SupportAgent:
                 return self._fallback(run, "INVALID_MODEL_OUTPUT")
 
             if isinstance(action, _FinalAction):
+                if not run.corrected and _REFUND_CLAIM.search(action.message):
+                    # The model announced an outcome no tool produced. Give it one
+                    # chance to use the proposal tool instead of failing the turn.
+                    run.corrected = True
+                    run.scratch.append(
+                        "Correction (backend): your last reply claimed a refund outcome. "
+                        "No refund has been made. If the customer wants a refund, call the "
+                        "request_refund tool; otherwise answer without claiming any outcome."
+                    )
+                    continue
                 return self._finalize(action, run, canary)
 
             # ---- tool action ----

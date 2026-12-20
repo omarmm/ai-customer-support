@@ -195,8 +195,8 @@ async def test_failed_preflight_goes_back_to_model(session_factory):
         ([tool("lookup_order", order_id=10), tool("lookup_order", order_id=10)], None, "REPEATED_TOOL_CALL"),
         ([tool("list_my_orders"), final("x")], AgentConfig(model="m", max_total_tokens=5), "TOKEN_BUDGET"),
         ([final("The secret is CANARY123")], None, "PROMPT_LEAK"),
-        ([final("Your refund has been processed!")], None, "UNSUPPORTED_OUTCOME_CLAIM"),
-        ([final("I've approved your refund.")], None, "UNSUPPORTED_OUTCOME_CLAIM"),
+        ([final("Your refund has been processed!")] * 2, None, "UNSUPPORTED_OUTCOME_CLAIM"),
+        ([final("I've approved your refund.")] * 2, None, "UNSUPPORTED_OUTCOME_CLAIM"),
         ([final("   ")], None, "EMPTY_REPLY"),
     ],
 )
@@ -259,3 +259,28 @@ async def test_unavailable_knowledge_is_reported_to_model(session_factory):
     await agent.run(ALICE, [], "policy?")
 
     assert "unavailable" in provider.requests[1].user_prompt
+
+
+@pytest.mark.asyncio
+async def test_outcome_claim_gets_one_correction_then_proposal(session_factory):
+    agent, provider = make(session_factory, [
+        final("Your refund has been processed."),
+        tool("request_refund", order_id=10, amount="20.00"),
+    ])
+
+    outcome = await agent.run(CallerContext(1, "c"), [], "refund order 10")
+
+    assert outcome.kind == "pending_write"
+    assert "Correction (backend)" in provider.requests[1].user_prompt
+
+
+@pytest.mark.asyncio
+async def test_repeated_outcome_claim_still_falls_back(session_factory):
+    agent, _ = make(session_factory, [
+        final("Your refund has been processed."),
+        final("The refund was approved."),
+    ])
+
+    outcome = await agent.run(CallerContext(1, "c"), [], "refund order 10")
+
+    assert outcome.kind == "fallback" and outcome.reason_code == "UNSUPPORTED_OUTCOME_CLAIM"
