@@ -123,3 +123,21 @@ async def test_ollama_provider_preserves_provider_reported_total():
     assert response.usage.input_tokens == 20
     assert response.usage.output_tokens == 10
     assert response.usage.total_tokens == 99
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("think, expected", [(None, None), (False, False), (True, True)])
+async def test_ollama_think_flag_is_sent_only_when_configured(think, expected):
+    sent = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        sent.update(json.loads(request.read()))
+        return httpx.Response(200, json={"model": "m", "message": {"role": "assistant", "content": "ok"}})
+
+    provider = OllamaProvider(base_url="http://ollama.test", transport=httpx.MockTransport(handler), think=think)
+
+    await provider.generate(LLMRequest(system_prompt="s", user_prompt="u", model="m", temperature=0.0, timeout=5))
+
+    assert ("think" in sent) is (expected is not None)
+    assert sent.get("think") == expected

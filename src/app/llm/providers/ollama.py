@@ -49,7 +49,11 @@ class OllamaProvider(LLMProvider):
         self,
         base_url: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        think: bool | None = None,
     ):
+        # None leaves the model's default; False disables hidden reasoning,
+        # which cuts latency for thinking models such as qwen3.
+        self.think = think
         self.base_url = (
             base_url
             or os.getenv(
@@ -78,6 +82,9 @@ class OllamaProvider(LLMProvider):
                 "temperature": request.temperature,
             },
         }
+
+        if self.think is not None:
+            payload["think"] = self.think
 
         try:
             async with httpx.AsyncClient(

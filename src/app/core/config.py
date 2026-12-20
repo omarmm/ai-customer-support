@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     embedding_retry_jitter: float = Field(default=0.0, ge=0)
 
     llm_model: str = Field(default="qwen3:8b", min_length=1)
+    ollama_think: bool | None = None
 
     # Knowledge context (SDD: context D1).
     context_max_chars: int = Field(default=6000, ge=500, le=20000)

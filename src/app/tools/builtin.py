@@ -67,14 +67,31 @@ def _refunded_total(session: Session, order_id: int) -> Decimal:
     ).scalar_one()
 
 
+def _refund_amounts(session: Session, order_id: int) -> tuple[Decimal, Decimal]:
+    """(pending, processed). Pending = requested or approved, not yet paid out."""
+
+    rows = session.execute(
+        select(Refund.status, func.coalesce(func.sum(Refund.amount), Decimal("0.00")))
+        .where(Refund.order_id == order_id, Refund.status != RefundStatus.REJECTED)
+        .group_by(Refund.status)
+    ).all()
+    by_status = {status: amount for status, amount in rows}
+    pending = by_status.get(RefundStatus.REQUESTED, Decimal("0.00")) + by_status.get(
+        RefundStatus.APPROVED, Decimal("0.00")
+    )
+    return pending, by_status.get(RefundStatus.PROCESSED, Decimal("0.00"))
+
+
 def _order_summary(session: Session, order: Order, window_days: int) -> dict[str, Any]:
     refunded = _refunded_total(session, order.id)
+    pending, processed = _refund_amounts(session, order.id)
     return {
         "order_id": order.id,
         "status": order.status.value,
         "amount": str(order.amount),
         "created_at": order.created_at.isoformat(),
-        "refunded_total": str(refunded),
+        "refunds_pending_amount": str(pending),
+        "refunds_processed_amount": str(processed),
         "refundable_remaining": str(max(order.amount - refunded, Decimal("0.00"))),
         "within_refund_window": RefundService(
             session, window_days

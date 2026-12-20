@@ -224,3 +224,21 @@ def test_specs_describe_all_tools_and_write_flag(registry):
     assert set(specs) == {"lookup_order", "list_my_orders", "get_customer_profile",
                           "search_policy", "request_refund"}
     assert specs["request_refund"]["read_only"] is False
+
+
+@pytest.mark.asyncio
+async def test_lookup_separates_pending_and_processed_refunds(registry, session_factory):
+    from app.domain.models.refund import RefundStatus
+
+    with session_factory() as s:
+        for status, amount in [(RefundStatus.REQUESTED, "20.00"), (RefundStatus.APPROVED, "5.00"),
+                               (RefundStatus.PROCESSED, "10.00"), (RefundStatus.REJECTED, "30.00")]:
+            s.add(Refund(order_id=10, amount=Decimal(amount), status=status))
+        s.commit()
+
+    result = await registry.execute("lookup_order", {"order_id": 10}, ALICE)
+
+    assert result.data["refunds_pending_amount"] == "25.00"
+    assert result.data["refunds_processed_amount"] == "10.00"
+    assert result.data["refundable_remaining"] == "65.00"
+    assert "refunded_total" not in result.data

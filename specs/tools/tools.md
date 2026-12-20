@@ -18,7 +18,7 @@ Define the typed capabilities the Agent may invoke. A tool *proposes or reads*; 
 ## 4. V1 tool set
 | Tool | Kind | Behavior |
 | --- | --- | --- |
-| `lookup_order` | read | Own order by id: status, amount, created_at, refunded total. |
+| `lookup_order` | read | Own order by id: status, amount, created_at, refund amounts split into `refunds_pending_amount` (requested or approved) and `refunds_processed_amount` (paid out), plus `refundable_remaining` (which counts both). |
 | `list_my_orders` | read | Caller's orders, newest first, bounded (≤20). |
 | `get_customer_profile` | read | Caller's name/email only. |
 | `search_policy` | read | Retrieval + Context SDD; returns attributed context, never raw vectors. |
