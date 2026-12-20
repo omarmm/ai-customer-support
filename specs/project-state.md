@@ -2672,3 +2672,7 @@ specification and acceptance criteria.
 ## 2026-12-20 - First recorded model comparison
 
 - Owner ran `python -m app.devtools.compare`: qwen3:8b with thinking on, 3/3 proposals, avg 9.4 s, max 17.0 s; thinking off, 3/3 proposals, avg 1.2 s, max 4.3 s. Both: refund created once, replay rejected, no cross-customer leak. Recorded in `docs/model-comparison.md` and the README. Claude models not measured (no key).
+
+## 2026-12-20 - Design decisions document
+
+- Added `docs/design-decisions.md` (decisions, reasons, costs, evidence) linked from the README. Secret scan of tracked files found nothing.

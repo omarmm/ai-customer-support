@@ -50,6 +50,8 @@ A working end-to-end prototype. The table separates what is built and verified f
 | Hardening | Production authentication, metrics, rate limiting, CI pipeline, load testing | ⏳ Open |
 | Providers | Recorded Ollama-vs-Claude comparison; OpenAI adapter | ⏳ Open |
 
+Design rationale and trade-offs: [`docs/design-decisions.md`](docs/design-decisions.md).
+
 ## Model Comparison
 
 Measured on the refund flow with `python -m app.devtools.compare` (3 refund requests per model, one confirmation, one token replay, one question about another customer's order):
