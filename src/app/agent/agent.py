@@ -7,6 +7,7 @@ agent returns a ``PendingWrite`` for the workflow's confirmation gate.
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import json
 import logging
@@ -261,16 +262,23 @@ class SupportAgent:
 
             run.steps += 1
             try:
-                response = await self._llm.generate(
-                    LLMRequest(
-                        system_prompt=system_prompt,
-                        user_prompt=self._user_prompt(history, user_text, run),
-                        model=cfg.model,
-                        temperature=0.0,
-                        timeout=min(cfg.llm_timeout_seconds, remaining),
-                        metadata={"correlation_id": caller.correlation_id},
+                # LLMService retries each get a full per-attempt timeout, so the
+                # wall-clock budget must also bound the call as a whole.
+                async with asyncio.timeout(remaining):
+                    response = await self._llm.generate(
+                        LLMRequest(
+                            system_prompt=system_prompt,
+                            user_prompt=self._user_prompt(history, user_text, run),
+                            model=cfg.model,
+                            temperature=0.0,
+                            timeout=min(cfg.llm_timeout_seconds, remaining),
+                            metadata={"correlation_id": caller.correlation_id},
+                        )
                     )
-                )
+            except TimeoutError:
+                _log.warning("agent LLM call stopped: time budget exhausted",
+                             extra={"correlation_id": caller.correlation_id})
+                return self._fallback(run, "TIME_BUDGET")
             except LLMError as exc:
                 # Error class only: never log prompts, replies or secrets.
                 _log.warning("agent LLM call failed: %s", type(exc).__name__,

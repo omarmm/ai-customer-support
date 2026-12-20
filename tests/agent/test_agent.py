@@ -1,10 +1,15 @@
+import asyncio
 import json
+import logging
+import time
 
 import pytest
 
 from app.agent.agent import FALLBACK_MESSAGE, AgentConfig, SupportAgent, parse_action
 from app.llm.contracts import LLMResponse, LLMUsage
 from app.llm.exceptions import LLMTimeoutError
+from app.llm.providers.exceptions import LLMProviderTimeoutError
+from app.llm.retry import RetryPolicy
 from app.llm.services.llm_service import LLMService
 from app.rag.retrieval.contracts import RetrievalCandidate, RetrievalResult
 from app.tools.base import CallerContext
@@ -284,3 +289,39 @@ async def test_repeated_outcome_claim_still_falls_back(session_factory):
     outcome = await agent.run(CallerContext(1, "c"), [], "refund order 10")
 
     assert outcome.kind == "fallback" and outcome.reason_code == "UNSUPPORTED_OUTCOME_CLAIM"
+
+
+@pytest.mark.asyncio
+async def test_time_budget_bounds_llm_retries(session_factory):
+    """Each retry gets a full per-attempt timeout; the turn must still end on budget."""
+
+    class SlowProvider:
+        calls = 0
+
+        async def generate(self, request):
+            self.calls += 1
+            await asyncio.sleep(request.timeout * 0.8)
+            raise LLMProviderTimeoutError("slow")
+
+    provider = SlowProvider()
+    registry = build_registry(session_factory, Retriever(), context_max_chars=1000)
+    llm = LLMService(provider, RetryPolicy(max_retries=5, base_delay=0.0))
+    agent = SupportAgent(llm, registry, AgentConfig(model="m", time_budget_seconds=0.2))
+
+    started = time.monotonic()
+    outcome = await agent.run(ALICE, [], "refund order 10")
+
+    assert time.monotonic() - started < 0.5  # unbounded retries would take ~1s
+    assert provider.calls == 2
+    assert outcome.kind == "fallback" and outcome.reason_code == "TIME_BUDGET"
+
+
+@pytest.mark.asyncio
+async def test_llm_failure_logs_error_class_only(session_factory, caplog):
+    agent, _ = make(session_factory, [LLMTimeoutError("secret detail")])
+
+    with caplog.at_level(logging.WARNING, logger="app.agent.agent"):
+        await agent.run(ALICE, [], "private customer text")
+
+    assert "LLMTimeoutError" in caplog.text
+    assert "secret detail" not in caplog.text and "private customer text" not in caplog.text

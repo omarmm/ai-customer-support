@@ -41,3 +41,23 @@ Then run `verify-task` as usual.
 ## Not run during development
 
 Qdrant integration tests (VS281-E), live Ollama and Claude calls, `tests/domain` (needs PostgreSQL), the migration on PostgreSQL, docker compose, and the two evaluation commands above against live services. `starter.jsonl` and the sample `knowledge/` corpus were written together, so treat the scores as a smoke signal, not a quality measurement, until you replace them with real policies and human-reviewed labels.
+
+## Try it yourself from the terminal
+
+With the stack running and seeded (`APP_ENV=local`, `AUTH_SECRET` set):
+
+    python -m app.devtools.chat --email alice@example.com
+
+Type a message. When the assistant proposes a refund, `/yes` confirms and `/no` drops it. `/quit` prints min/avg/p90/max response time for the session, which is the simplest way to compare models. Run it from the host with `python`, or inside the image with `docker compose run --rm --service-ports api python -m app.devtools.chat --url http://api:8000`.
+
+## Using Claude as the provider
+
+Claude is reached through the Anthropic API, so it needs an API key. A Claude.ai or Claude Code subscription login does not work here; the key comes from the Anthropic Console and is billed per token separately.
+
+In `.env` (never commit it):
+
+    LLM_PROVIDER=claude
+    ANTHROPIC_API_KEY=<your key>
+    LLM_MODEL=claude-sonnet-5-5        # or claude-haiku-5-5 for lower cost and latency
+
+Optional: `CLAUDE_MAX_TOKENS` (default 4096), `ANTHROPIC_BASE_URL`, and `LLM_PRICING` if you want cost tracking (add an entry for the model, same format as the example in `.env.example`). Restart the API after changing `.env`, then run the terminal chat and `python -m app.agent.evaluation` to compare against `qwen3:8b`. The key is held in a secret-safe field and is never logged or printed.
