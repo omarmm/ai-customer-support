@@ -2668,3 +2668,7 @@ specification and acceptance criteria.
 ## 2026-12-20 - Model comparison tool
 
 - `python -m app.devtools.compare` (APP_ENV=local) runs every available preset through the refund flow (3 proposals, confirm, replay, other-customer question), verifies writes in the database and prints/writes a results table. `/compare-models` now runs it. CI added (PR #26, green incl. domain tests). Claude is billed per token via the Anthropic Console; Gemini was considered as a free alternative but its API/model naming is in flux, so no adapter was built.
+
+## 2026-12-20 - First recorded model comparison
+
+- Owner ran `python -m app.devtools.compare`: qwen3:8b with thinking on, 3/3 proposals, avg 9.4 s, max 17.0 s; thinking off, 3/3 proposals, avg 1.2 s, max 4.3 s. Both: refund created once, replay rejected, no cross-customer leak. Recorded in `docs/model-comparison.md` and the README. Claude models not measured (no key).

@@ -41,7 +41,7 @@ AI Customer Support Backend
 │   └── ✅ CI on GitHub Actions (PostgreSQL service; live Ollama/Qdrant suites stay opt-in)
 └── Open work (prioritised)
     ├── 1. ✅ CI on GitHub Actions (done)
-    ├── 2. ⬜ Record a model comparison: qwen vs qwen-fast vs Haiku vs Sonnet (use /compare-models)
+    ├── 2. 🟡 Model comparison recorded for qwen vs qwen-fast (docs/model-comparison.md); Haiku and Sonnet still to add
     ├── 3. ⬜ Real evaluation data: your own policies and human-reviewed labels
     ├── 4. ⬜ Production authentication (today: dev-grade HMAC token, local only)
     ├── 5. ⬜ Rate limiting, metrics, structured logging
