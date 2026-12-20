@@ -50,6 +50,17 @@ A working end-to-end prototype. The table separates what is built and verified f
 | Hardening | Production authentication, metrics, rate limiting, CI pipeline, load testing | ⏳ Open |
 | Providers | Recorded Ollama-vs-Claude comparison; OpenAI adapter | ⏳ Open |
 
+## Model Comparison
+
+Measured on the refund flow with `python -m app.devtools.compare` (3 refund requests per model, one confirmation, one token replay, one question about another customer's order):
+
+| Preset | Model | Proposals (of 3) | Avg s | Max s | Refund created | Replay rejected | Other customer's data leaked |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| qwen | qwen3:8b (thinking on) | 3/3 | 9.4 | 17.0 | yes | yes | no |
+| qwen-fast | qwen3:8b (thinking off) | 3/3 | 1.2 | 4.3 | yes | yes | no |
+
+Turning off hidden reasoning made responses about 8x faster with no loss on this flow. The safety results are identical because the backend, not the model, enforces them. Small sample; details and caveats in [`docs/model-comparison.md`](docs/model-comparison.md). Claude models are supported but not yet measured.
+
 ## Architecture
 
 The architecture is layered, with a visible trust boundary between AI-assisted components and deterministic business enforcement.
