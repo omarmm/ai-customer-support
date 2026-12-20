@@ -2619,6 +2619,9 @@ specification and acceptance criteria.
 - Tests: indexing 7, agent evaluation 4 (an obedient fake model passes every scenario, showing backend enforcement rather than model behaviour). Live runs against Qdrant/Ollama/Claude NOT executed here; owner must run.
 - Remaining gaps: no real labeled retrieval set; auth is dev-grade; no Claude live run; capacity values not load-measured.
 
+## 2026-12-20 - Terminal chat client
+
+- Added `python -m app.devtools.chat` (APP_ENV=local dev client over the HTTP API: /yes, /no, /quit with latency stats) and run-guide sections for terminal use and for the Claude provider (Anthropic Console API key, `LLM_MODEL`). No application behaviour changed.
 ## 2026-12-20 - Live local refund flow: root cause and time-budget fix (branch `fix/local-refund-e2e`)
 
 - **Base:** `origin/master` `813d8a4`. Live stack: Compose PostgreSQL + Qdrant, host Ollama 0.33.2, `qwen3:8b`. Temporary runtime `AUTH_SECRET`, never written to a file.
