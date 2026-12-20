@@ -2664,3 +2664,7 @@ specification and acceptance criteria.
 ## 2026-12-20 - README and status refresh
 
 - README status, architecture diagram, lifecycle, layout, quick start and roadmap brought in line with the implemented system (it still described Phases 4-7 as planned). Added `docs/project-status.md` (done/open tree, known limitations, CV description). Owner reported manual success with qwen-fast: refund confirmation, missing-order handling and refunding an eligible order. Claude models not yet tried by the owner.
+
+## 2026-12-20 - Model comparison tool
+
+- `python -m app.devtools.compare` (APP_ENV=local) runs every available preset through the refund flow (3 proposals, confirm, replay, other-customer question), verifies writes in the database and prints/writes a results table. `/compare-models` now runs it. CI added (PR #26, green incl. domain tests). Claude is billed per token via the Anthropic Console; Gemini was considered as a free alternative but its API/model naming is in flux, so no adapter was built.
