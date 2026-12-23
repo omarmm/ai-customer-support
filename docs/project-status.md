@@ -55,6 +55,7 @@ AI Customer Support Backend
 - Authentication is a local development mechanism, not an identity provider.
 - `qwen3:8b` does not propose refunds reliably; a stronger model is more dependable.
 - The unsupported-outcome guard is a regex tuned to English phrasing.
+- Policy answers are not verified against the retrieved text. Found in the knowledge UI test: after a gift-card document was deleted and re-indexed, `qwen3:8b` (`qwen-fast`) still invented a gift-card policy 3 out of 3 times, sometimes citing a document that does not mention it, and once claimed price matching that no document states. Prompt changes did not fix it. Next options: try a Claude model, or add a backend check that a policy reply's key terms appear in the cited chunk.
 - Retrieval and agent evaluation sets were written together with the sample corpus, so the scores are a smoke signal, not independent ground truth.
 - Database tests for concurrency need PostgreSQL; most other tests run offline.
 
